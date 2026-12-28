@@ -1,0 +1,168 @@
+// The booth loop: ghosts race by themselves, a click on the first lantern starts a run,
+// the result, the name, and the next player. Nobody has to press "new game".
+import { makeCourse, TOTAL, PER_VERSE, VERSES, STAGE, at } from './core/course.js';
+import { Run, toGhost, placeAt, litAt, PUFF } from './core/run.js';
+import { houseGhosts } from './core/house.js';
+import { profile } from './core/profile.js';
+import { Queue, clean } from './core/queue.js';
+import { Scene } from './view/scene.js';
+import { Sound } from './view/audio.js';
+
+const $ = (id) => document.getElementById(id);
+const say = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
+const params = new URLSearchParams(location.search);
+const isBoard = params.has('board');
+const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+const today = () => { const d = new Date(); return params.get('day') || `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const storage = (() => { try { const s = window.localStorage; s.setItem('nine-test', '1'); s.removeItem('nine-test'); return s; } catch { return null; } })();
+const wire = (() => { try { return new BroadcastChannel('nine-before-you'); } catch { return null; } })();
+const seconds = () => performance.now() / 1000;
+
+const IDLE = { race: 7, card: 25, name: 20, bye: 6 }; // seconds without a sign of life before the booth resets itself
+
+class Game {
+  constructor() {
+    this.scene = new Scene($('stage')); this.sound = new Sound();
+    this.tries = 2; this.phase = 'attract'; this.cursor = null; this.touch = 0; this.letters = '';
+    this.newDay(); this.steps(); this.keys(); this.attract();
+    this.last = seconds(); this.t0 = this.last;
+    requestAnimationFrame(() => this.frame());
+  }
+  newDay() {
+    this.day = today(); this.course = makeCourse(this.day); this.house = houseGhosts(this.course, this.day);
+    this.queue = new Queue(storage, this.day, this.house); this.rivals = this.queue.rivals();
+  }
+
+  // ---- phases
+  show(phase) { this.phase = phase; document.body.dataset.phase = phase === 'race' ? 'race' : phase === 'attract' ? 'attract' : 'done'; this.alive = seconds(); }
+  attract() {
+    if (today() !== this.day) this.newDay();
+    this.best = null; this.left = this.tries; this.letters = ''; this.rivals = this.queue.rivals(); this.t0 = seconds();
+    $('card').hidden = $('name').hidden = true; this.scene.clear(); this.show('attract'); this.wall(); this.tell('queue');
+    this.run = new Run(this.course);
+  }
+  begin() {
+    this.run = new Run(this.course); $('card').hidden = true; this.scene.clear(); this.place = 0; this.heard = 0; this.told = 0; this.placeAt = 0; $('wall').hidden = true; this.show('race');
+    document.querySelectorAll('#steps s').forEach((s) => s.classList.remove('on'));
+  }
+  press(x, y) {
+    const now = seconds(); this.alive = now; this.sound.unlock();
+    if (this.phase === 'attract' || this.phase === 'ready') {
+      const l = this.course[0]; const p = at(l, 0); // the first lantern is the start button
+      if (Math.hypot(x - p.x, y - p.y) > l.r + 22) return;
+      this.begin(); x = p.x; y = p.y;
+    }
+    if (this.phase !== 'race') return;
+    const i = this.run.next; const what = this.run.press(x, y, now);
+    if (what === 'lit') {
+      const p = at(this.course[i], this.run.hits[i]); const end = i % PER_VERSE === PER_VERSE - 1;
+      this.scene.burst(p.x, p.y, end); this.sound.lit(i, (p.x - 800) / 900); document.querySelectorAll('#steps s')[i].classList.add('on');
+      if (end) this.scene.release(this.course, Math.floor(i / PER_VERSE), this.run.hits[i]);
+      if (this.run.done) this.finish(); else if (end) this.toast(`${VERSES[Math.floor(i / PER_VERSE) + 1].name}: ${VERSES[Math.floor(i / PER_VERSE) + 1].hint}`);
+    } else if (what === 'miss' && this.run.start !== null) { this.sound.miss(); this.scene.smoke(x, y); }
+  }
+  finish() {
+    const { run } = this; const time = run.time; this.left--;
+    if (!this.best || time < this.best.time) this.best = run;
+    const place = placeAt(run.hits, this.rivals, time); const p = profile(this.course, run); const beaten = 10 - place;
+    say('kicker', place === 1 ? 'All nine beaten!' : beaten === 0 ? 'They got you this time' : `You beat ${beaten} of nine`);
+    $('time').innerHTML = `${time.toFixed(2)}<small>seconds</small>`;
+    const ahead = this.rivals.filter((g) => g.time < time).sort((a, b) => b.time - a.time)[0];
+    say('where', ahead ? `${ahead.name} is next: ${(time - ahead.time).toFixed(2)} seconds faster than you.` : 'Nobody in the last nine was faster.');
+    $('skills').innerHTML = p.verses.map((v) => `<div><span>${v.name}</span><i style="--v:${v.score}%"></i><b>${v.score}</b></div>`).join('');
+    say('tip', p.tip);
+    const rows = [...this.rivals.map((g) => ({ n: g.name, t: g.time })), { n: 'You', t: time, me: true }].sort((a, b) => a.t - b.t); const slow = rows[9].t;
+    $('race').innerHTML = rows.map((r, i) => `<li${r.me ? ' class="me"' : ''}><span>${i + 1}</span><b></b><i style="--v:${Math.round(18 + 82 * (r.t / slow))}%"></i><span>${r.t.toFixed(2)}</span></li>`).join('');
+    [...$('race').querySelectorAll('b')].forEach((b, i) => { b.textContent = rows[i].n; });
+    $('again').hidden = this.left < 1; say('again', this.left === 1 ? 'One more run' : `Again (${this.left} left)`); say('finish', 'Leave my ghost');
+    this.show('card'); this.tell('queue'); this.sound.pulse(false, 0);
+    setTimeout(() => { if (this.phase === 'card') { $('card').hidden = false; this.alive = seconds(); } }, 1100);
+  }
+  again() { if (this.left < 1) return; $('card').hidden = true; this.scene.clear(); this.run = new Run(this.course); this.show('attract'); this.phase = 'ready'; this.t0 = seconds(); }
+  ask() { $('card').hidden = true; $('name').hidden = false; this.show('name'); this.slots(); }
+  save() {
+    if (this.phase !== 'name' && this.phase !== 'card') return;
+    const place = this.queue.add(toGhost(this.best, clean(this.letters))); $('name').hidden = $('card').hidden = true;
+    this.show('bye'); this.toast(place === 1 ? 'Fastest today! Now haunt the next nine.' : place ? `${nth(place)} fastest today. Now haunt the next nine.` : 'You are a ghost now. Haunt the next nine.', true); this.rivals = this.queue.rivals(); this.wall(); this.tell('queue');
+  }
+
+  // ---- small parts of the page
+  steps() { $('steps').innerHTML = VERSES.map(() => `<i>${'<s></s>'.repeat(PER_VERSE)}</i>`).join(''); }
+  toast(text, long) { const e = $('toast'); e.textContent = text; e.classList.remove('go'); void e.offsetWidth; e.style.animationDuration = long ? '4.5s' : ''; e.classList.add('go'); }
+  keys() {
+    for (const k of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0') { const b = document.createElement('button'); b.type = 'button'; b.textContent = k; b.onclick = () => this.letter(k); $('keys').append(b); }
+    $('back').onclick = () => { this.letters = this.letters.slice(0, -1); this.slots(); }; $('save').onclick = () => this.save(); $('again').onclick = () => this.again(); $('finish').onclick = () => this.ask();
+  }
+  letter(k) { this.alive = seconds(); if (this.letters.length < 3) this.letters += k; this.sound.tap(); this.slots(); }
+  slots() { [...$('slots').children].forEach((s, i) => { s.textContent = this.letters[i] || ''; s.classList.toggle('now', i === this.letters.length); }); }
+  wall() {
+    const { board, played } = this.queue; $('wall').hidden = !isBoard && !board.length; const best = $('best'); best.innerHTML = board.slice(0, isBoard ? 10 : 5).map((e, i) => `<li><span>${i + 1}</span><b></b><span>${e.time.toFixed(2)}</span></li>`).join('');
+    [...best.querySelectorAll('b')].forEach((b, i) => { b.textContent = board[i].name; }); say('count', played ? `${played} ${played === 1 ? 'player' : 'players'} today` : 'Nobody has played yet today');
+  }
+  /** What the second screen needs to know. */
+  tell(kind) { wire?.postMessage(kind === 'queue' ? { kind, phase: this.phase } : { kind, phase: this.phase, t: this.run.clock(seconds()), hits: this.run.hits, cursor: this.cursor, place: this.place, misses: this.run.misses.length }); }
+
+  frame() {
+    const now = seconds(); const dt = Math.min(0.05, now - this.last); this.last = now; const { run } = this;
+    const racing = this.phase === 'race'; let t = racing ? run.clock(now) : (now - this.t0) % 34;
+    if (this.phase === 'ready') t = 0;
+    if (racing) {
+      const place = placeAt(run.hits, this.rivals, t);
+      if (place !== this.place && now - this.placeAt > 0.22) { const up = place < this.place; if (this.place) { $('place').className = up ? 'up' : 'down'; this.sound.place(up); } this.place = place; this.placeAt = now; $('place').firstElementChild.textContent = nth(place); } else if (now - this.placeAt > 0.6) $('place').className = '';
+      say('clock', t.toFixed(2)); this.sound.pulse(true, run.verse);
+      const heard = this.rivals.reduce((n, g) => n + litAt(g, t), 0); if (heard > this.heard) { const g = this.rivals[Math.floor(Math.random() * 9)]; const k = Math.min(TOTAL - 1, Math.max(0, litAt(g, t) - 1)); this.sound.ghost(k, (this.course[k].x - 800) / 900); } this.heard = heard;
+      if (now - this.alive > IDLE.race) { this.sound.pulse(false, 0); this.attract(); }
+    } else this.sound.pulse(false, 0);
+    if (this.phase === 'card' && now - this.alive > IDLE.card) this.save();
+    if (this.phase === 'name' && now - this.alive > IDLE.name) this.save();
+    if (this.phase === 'bye' && now - this.alive > IDLE.bye) this.attract();
+    const out = racing && run.start !== null ? Math.max(0, (run.out - t) / PUFF) : 0; const cursor = this.cursor && (racing || this.phase === 'attract' || this.phase === 'ready') ? { ...this.cursor, out } : null;
+    const phase = racing ? 'race' : this.phase === 'attract' || this.phase === 'ready' ? 'attract' : 'done';
+    this.scene.draw({ course: this.course, t, phase, hits: racing ? run.hits : [], ghosts: this.rivals, cursor, now }, dt);
+    if (racing && now - this.told > 1 / 40) { this.told = now; this.tell('frame'); }
+    requestAnimationFrame(() => this.frame());
+  }
+}
+
+/** The second screen: the same picture, fed by the first one, and the ten best of the day. */
+class Board extends Game {
+  constructor() {
+    super(); this.live = null; this.wall();
+    if (wire) wire.onmessage = ({ data }) => {
+      if (data.kind === 'queue') { this.queue = new Queue(storage, this.day, this.house); this.rivals = this.queue.rivals(); this.wall(); if (data.phase !== 'race') { this.live = null; document.body.dataset.phase = 'attract'; this.t0 = seconds(); } } else { const before = this.live; this.live = { ...data, got: seconds() }; document.body.dataset.phase = 'race'; if (data.hits.length > (before?.hits.length ?? 0)) this.lit(data.hits); }
+    };
+  }
+  lit(hits) { const i = hits.length - 1; const p = at(this.course[i], hits[i]); this.scene.burst(p.x, p.y, i % PER_VERSE === 8); if (i % PER_VERSE === 8) this.scene.release(this.course, Math.floor(i / PER_VERSE), hits[i]); document.querySelectorAll('#steps s').forEach((s, k) => s.classList.toggle('on', k <= i)); }
+  press() {}
+  attract() { this.phase = 'attract'; this.run = new Run(this.course); }
+  frame() {
+    if (!this.live) { const now = seconds(); const dt = Math.min(0.05, now - this.last); this.last = now; this.scene.draw({ course: this.course, t: (now - this.t0) % 34, phase: 'attract', hits: [], ghosts: this.rivals, cursor: null, now }, dt); } else {
+      const now = seconds(); const dt = Math.min(0.05, now - this.last); this.last = now; const l = this.live; const t = l.t + Math.min(0.1, now - l.got);
+      $('place').firstElementChild.textContent = nth(l.place || 1); say('clock', t.toFixed(2)); this.scene.draw({ course: this.course, t, phase: 'race', hits: l.hits, ghosts: this.rivals, cursor: l.cursor ? { ...l.cursor, out: 0 } : null, now }, dt); if (now - l.got > 8) this.live = null;
+    }
+    requestAnimationFrame(() => this.frame());
+  }
+}
+
+if (isBoard) document.body.classList.add('board');
+const game = isBoard ? new Board() : new Game();
+const stage = $('stage');
+const spot = (e) => game.scene.toStage(e.clientX, e.clientY);
+addEventListener('resize', () => game.scene.resize());
+stage.addEventListener('pointermove', (e) => { for (const q of e.getCoalescedEvents?.() ?? [e]) { const p = spot(q); game.cursor = p; game.run?.move(p.x, p.y, seconds()); } if (game.phase === 'race') game.alive = Math.max(game.alive, seconds() - 3); });
+stage.addEventListener('pointerdown', (e) => { e.preventDefault(); const p = spot(e); game.cursor = p; game.run?.move(p.x, p.y, seconds()); game.press(p.x, p.y); });
+stage.addEventListener('pointerleave', () => { if (game.phase !== 'race') game.cursor = null; });
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('keydown', (e) => {
+  if (game.phase === 'name' && !isBoard) { if (/^[a-z0-9]$/i.test(e.key)) game.letter(e.key.toUpperCase()); else if (e.key === 'Backspace') $('back').click(); else if (e.key === 'Enter') game.save(); }
+});
+if (!isBoard) {
+  const box = $('booth'); $('gear').onclick = () => box.showModal(); $('close').onclick = () => box.close();
+  $('tries').onchange = (e) => { game.tries = +e.target.value; game.left = game.tries; }; $('sound').onchange = (e) => { game.sound.unlock(); game.sound.set(e.target.checked); };
+  $('open').onclick = () => { const u = new URL(location.href); u.searchParams.set('board', '1'); window.open(u, 'nine-board', 'popup,width=1280,height=720'); };
+  $('full').onclick = () => { box.close(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };
+  $('csv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([game.queue.csv()], { type: 'text/csv' })); a.download = `nine-before-you-${game.day}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  let sure = 0; $('wipe').onclick = (e) => { if (Date.now() - sure > 4000) { sure = Date.now(); e.target.textContent = 'Press again to clear everything'; setTimeout(() => { e.target.textContent = 'Clear ghosts and scores'; }, 4000); return; } sure = 0; game.queue.clear(); game.attract(); box.close(); };
+}
+if (params.has('dev')) window.game = game;
+document.documentElement.dataset.ready = '1';

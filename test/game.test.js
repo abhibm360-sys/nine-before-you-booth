@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeCourse, difficulty, at, TOTAL, TARGET_BITS, BITS_SLACK, STAGE, PER_VERSE } from '../src/core/course.js';
+import { Run, toGhost, ghostAt, litAt, placeAt, pack, unpack, PUFF } from '../src/core/run.js';
+import { simulate, houseGhosts, HOUSE } from '../src/core/house.js';
+import { profile } from '../src/core/profile.js';
+import { Queue, clean, GHOSTS, BOARD } from '../src/core/queue.js';
+
+const day = (i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10);
+const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
+
+test('every day of the year has a course: same length, same difficulty, inside the screen', () => {
+  for (let i = 0; i < 365; i++) {
+    const c = makeCourse(day(i));
+    assert.equal(c.length, TOTAL);
+    assert.ok(Math.abs(difficulty(c) - TARGET_BITS) <= BITS_SLACK);
+    for (const l of c) for (let t = 0; t < 4; t += 0.1) { const p = at(l, t); assert.ok(p.x > l.r && p.x < STAGE.w - l.r && p.y > 150 && p.y < STAGE.h - l.r); }
+  }
+});
+test('the nine lanterns of a verse never cover each other', () => {
+  const c = makeCourse('2027-03-01');
+  for (let v = 0; v < 3; v++) for (let t = 0; t < 6; t += 0.05) for (let i = v * 9; i < v * 9 + PER_VERSE; i++) for (let j = i + 1; j < v * 9 + PER_VERSE; j++) {
+    const a = at(c[i], t); const b = at(c[j], t);
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > c[i].r + c[j].r);
+  }
+});
+test('the same day gives the same course, another day another one', () => {
+  assert.deepEqual(makeCourse('2027-01-13'), makeCourse('2027-01-13'));
+  assert.notDeepEqual(makeCourse('2027-01-13'), makeCourse('2027-01-14'));
+});
+test('the first lantern starts the clock, a wrong click before it costs nothing', () => {
+  const c = makeCourse('a'); const r = new Run(c);
+  assert.equal(r.press(5, 5, 50), 'miss'); assert.equal(r.misses.length, 0);
+  assert.equal(r.press(c[0].x, c[0].y, 60), 'lit'); assert.equal(r.clock(61.5), 1.5);
+});
+test('a miss puts the flame out, so wild clicking never pays', () => {
+  const c = makeCourse('a'); const r = new Run(c);
+  r.press(c[0].x, c[0].y, 0);
+  assert.equal(r.press(5, 5, 0.5), 'miss');
+  const p = at(c[1], 0.6);
+  assert.equal(r.press(p.x, p.y, 0.5 + PUFF - 0.01), 'out');
+  assert.equal(r.press(p.x, p.y, 0.5 + PUFF + 0.01), 'lit');
+});
+test('lanterns count only in order', () => {
+  const c = makeCourse('b'); const r = new Run(c);
+  r.press(c[0].x, c[0].y, 0);
+  assert.equal(r.press(c[5].x, c[5].y, 1), 'miss'); assert.equal(r.next, 1);
+});
+test('house ghosts finish, without a miss, slower and slower', () => {
+  for (let i = 0; i < 40; i++) {
+    const g = houseGhosts(makeCourse(day(i)), day(i));
+    assert.equal(g.length, HOUSE.length);
+    for (const x of g) assert.equal(x.hits.length, TOTAL);
+    assert.ok(g[0].time > 9 && g[0].time < 14, `fastest ${g[0].time}`);
+    assert.ok(g[8].time > 23 && g[8].time < 34, `slowest ${g[8].time}`);
+    for (let k = 1; k < 9; k++) assert.ok(g[k].time > g[k - 1].time - 0.5);
+  }
+});
+test('a ghost replays the run it came from', () => {
+  const c = makeCourse('c'); const run = simulate(c, 1.3, 5); const g = toGhost(run, 'ABC');
+  for (let i = 1; i < TOTAL; i++) { const p = ghostAt(g, g.hits[i]); const l = at(c[i], g.hits[i]); assert.ok(Math.hypot(p.x - l.x, p.y - l.y) < c[i].r + 25, `lantern ${i}`); assert.equal(litAt(g, g.hits[i] + 1e-6), i + 1); }
+  const back = unpack(pack(g));
+  assert.deepEqual([...back.xy], [...g.xy]); assert.ok(Math.abs(back.time - g.time) < 0.001);
+  assert.ok(JSON.stringify(pack(g)).length < 12000, 'small enough for local storage');
+});
+test('the place in the race agrees with the final times', () => {
+  const c = makeCourse('d'); const ghosts = houseGhosts(c, 'd'); const run = simulate(c, 1.37, 9);
+  const place = placeAt(run.hits, ghosts, run.time);
+  assert.equal(place, 1 + ghosts.filter((g) => g.time < run.time).length);
+});
+test('the queue keeps nine ghosts and ten best times, and survives a restart', () => {
+  const c = makeCourse('e'); const house = houseGhosts(c, 'e'); const store = memory(); const q = new Queue(store, 'e', house);
+  assert.equal(q.rivals().length, GHOSTS); assert.ok(q.rivals().every((g) => g.house));
+  for (let i = 0; i < 25; i++) { q.add(toGhost(simulate(c, 1 + (i * 7 % 11) / 10, i), clean(`P${i}`))); assert.equal(q.rivals().length, GHOSTS); }
+  assert.equal(q.ghosts.length, GHOSTS); assert.equal(q.board.length, BOARD); assert.equal(q.rivals()[0].name, 'P24');
+  for (let i = 1; i < BOARD; i++) assert.ok(q.board[i].time >= q.board[i - 1].time);
+  const again = new Queue(store, 'e', house); assert.deepEqual(again.board, q.board.map((b) => ({ ...b }))); assert.equal(again.ghosts[3].name, q.ghosts[3].name);
+  assert.equal(new Queue(store, 'f', house).board.length, 0, 'a new day starts empty');
+});
+test('full or missing storage does not stop the game', () => {
+  const c = makeCourse('g'); const bad = { getItem: () => '{broken', setItem: () => { throw new Error('full'); } };
+  for (const s of [bad, null, undefined]) { const q = new Queue(s, 'g', houseGhosts(c, 'g')); assert.equal(q.add(toGhost(simulate(c, 1.2, 3), 'ABC')), 1); }
+});
+test('names are three clean letters', () => { assert.equal(clean('abhishek'), 'ABH'); assert.equal(clean('<b>'), 'B'); assert.equal(clean('ass'), 'YOU'); assert.equal(clean(''), 'YOU'); });
+test('the profile rates a good run above a slow one, and always has a tip', () => {
+  const c = makeCourse('h'); const good = profile(c, simulate(c, 1, 1)); const slow = profile(c, simulate(c, 2, 1));
+  for (let k = 0; k < 3; k++) { assert.ok(good.verses[k].score > slow.verses[k].score + 20); assert.ok(good.verses[k].score <= 100 && slow.verses[k].score >= 0); }
+  assert.ok(good.tip.length > 10 && slow.tip.length > 10);
+});

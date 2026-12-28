@@ -51,7 +51,7 @@ export class Scene {
   puffs(x, w, h, drop, size, seed, low, top) {
     const r = rng(seed); const base = h - drop; const list = [];
     for (let a = 0; a < w - size * 0.3; a += size * (0.55 + r() * 0.35)) list.push([a, base - r() * size * 0.9, size * (0.55 + r() * 0.65)]);
-    const shape = (dx, dy, k) => { x.beginPath(); for (const [a, b, q] of list) for (const o of [-w, 0, w]) { x.moveTo(a + o + dx + q * k, b + dy); x.arc(a + o + dx, b + dy, q * k, 0, 7); } x.rect(0, base - size * 0.2 + dy, w, h); x.fill(); };
+    const shape = (dx, dy, k) => { x.beginPath(); for (const [a, b, q] of list) for (const o of [-w, 0, w]) { x.moveTo(a + o + dx + q * k, b + dy); x.arc(a + o + dx, b + dy, q * k, 0, 7); } x.rect(0, base - size * 0.42 + dy, w, h); x.fill(); };
     x.fillStyle = top; shape(0, 0, 1);
     x.globalCompositeOperation = 'source-atop';
     const g = x.createLinearGradient(0, base - size * 1.2, 0, base + size * 0.9); g.addColorStop(0, top); g.addColorStop(1, low);

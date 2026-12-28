@@ -164,5 +164,6 @@ if (!isBoard) {
   $('csv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([game.queue.csv()], { type: 'text/csv' })); a.download = `nine-before-you-${game.day}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   let sure = 0; $('wipe').onclick = (e) => { if (Date.now() - sure > 4000) { sure = Date.now(); e.target.textContent = 'Press again to clear everything'; setTimeout(() => { e.target.textContent = 'Clear ghosts and scores'; }, 4000); return; } sure = 0; game.queue.clear(); game.attract(); box.close(); };
 }
+if (matchMedia('(pointer: coarse)').matches) $('start').firstElementChild.textContent = 'Tap the first lantern';
 if (params.has('dev')) window.game = game;
 document.documentElement.dataset.ready = '1';

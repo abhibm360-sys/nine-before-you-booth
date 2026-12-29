@@ -182,6 +182,7 @@ if (!isBoard) {
   gear.onpointerdown = (e) => { e.preventDefault(); game.hold.press(seconds()); };
   gear.onpointerup = gear.onpointerleave = gear.onpointercancel = () => { game.hold.release(); gear.textContent = 'Booth'; gear.style.setProperty('--progress', '0%'); };
   gear.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); game.hold.press(seconds()); } };
+  gear.oncontextmenu = (e) => e.preventDefault(); // a long press on a touch screen must not open a menu
   gear.onkeyup = gear.onblur = () => { game.hold.release(); gear.textContent = 'Booth'; gear.style.setProperty('--progress', '0%'); };
   $('close').onclick = () => box.close();
   $('tries').onchange = (e) => { game.tries = +e.target.value; game.left = game.tries; }; $('sound').onchange = (e) => { game.sound.unlock(); game.sound.set(e.target.checked); };

@@ -1,0 +1,67 @@
+# Nine Before You
+
+A booth game for a queue. Light 27 lanterns as fast as you can while the ghosts of the last nine players race you, live. When you finish, you become a ghost, and the next nine people have to beat you.
+
+A run takes between 10 and 28 seconds. There is no menu and no tutorial: the first lantern is the start button.
+
+## Why ghosts
+
+At a booth most people spend their time waiting. Here the queue is the opponent: whoever has just played watches their own ghost run against a stranger, and whoever comes next already knows whom they want to beat.
+
+## What it trains
+
+Every course has three verses of nine lanterns, one for each part of aiming:
+
+| Verse | Lanterns | Skill |
+|---|---|---|
+| 1 | far apart and big | Flick |
+| 2 | close together and small | Precision |
+| 3 | drifting | Tracking |
+
+A miss puts the flame out for 0.3 seconds, so clicking wildly never pays. After the run the card shows the time, the place among ten, a score for each skill, and one tip taken from the player's own mouse path.
+
+Each day has its own course. The generator only accepts courses of the same measured difficulty (Fitts' law, 67 bits within 0.6), so Tuesday's record is as good as Monday's.
+
+## Run a booth
+
+You need one laptop with a mouse. A second monitor is optional, and so is the network: after the build the whole game is one HTML file that opens from disk.
+
+1. `npm install`, then `npm run build`.
+2. Open `dist/one/index.html` in Chrome or Edge.
+3. Click **Booth** in the corner. There you set the runs for each player, the sound and full screen, and open the board on a second screen.
+4. Drag the board window to the second monitor. It shows the race as it happens and the ten best of the day.
+
+Between players nothing has to be done. If somebody walks away, the game resets itself: after 7 seconds in the middle of a run, and after 6 to 25 seconds on the cards.
+
+At the end of the day, **Save today's scores as a file** writes a CSV. **Clear ghosts and scores** starts fresh. Three initials are all the game ever asks for, and they stay in that browser.
+
+On a quiet morning nine house ghosts fill the queue, from about 10 to 27 seconds. Real players replace them one by one.
+
+## Code
+
+No engine and no runtime dependency: canvas, Web Audio and plain JavaScript modules. The font and the bundler are the only packages.
+
+```
+src/core/   the game without a screen: course, run, ghosts, queue, skill scores
+src/view/   drawing and sound
+src/main.js the booth loop
+test/       tests for src/core
+tools/      build, a real-mouse round, the booth test, the loudness check
+```
+
+`src/core` never touches the page, so a run can be replayed exactly in a test. A ghost is a mouse path at 40 samples a second plus the moment each lantern was lit.
+
+| Command | What it does |
+|---|---|
+| `npm test` | checks, among other things, a course for every day of a year, exact ghost replays and full or broken storage |
+| `npm run build` | writes `dist/web` and the single file `dist/one/index.html` |
+| `node tools/play.mjs` | plays a full round in a browser with a real mouse |
+| `node tools/soak.mjs 300` | sends 300 players through the booth, some of whom walk off mid-run |
+
+The last booth test: 300 players, about three hours of booth time, 18 of them gone in the middle of a run, no errors, memory level at 2.7 MB.
+
+For testing, `?day=2027-01-12` opens the course of another day and `?board=1` opens the second screen.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The typeface is Baloo 2, under the SIL Open Font License.

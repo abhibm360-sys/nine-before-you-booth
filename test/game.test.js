@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeCourse, difficulty, at, TOTAL, TARGET_BITS, BITS_SLACK, STAGE, PER_VERSE } from '../src/core/course.js';
-import { Run, toGhost, ghostAt, litAt, placeAt, PUFF } from '../src/core/run.js';
+import { Run, toGhost, ghostAt, litAt, placeAt, pack, unpack, PUFF } from '../src/core/run.js';
 import { pack as packDare, unpack as unpackDare, ghostOf } from '../src/core/dare.js';
 import { rng } from '../src/core/rng.js';
 import { simulate, houseGhosts, HOUSE } from '../src/core/house.js';
@@ -61,12 +61,11 @@ test('house ghosts finish, without a miss, slower and slower', () => {
   }
 });
 test('a ghost replays the run it came from', () => {
-  const c = makeCourse('c'); 
-  const run = simulate(c, 1.3, 5); 
-  const g = toGhost(run, 'ABC');
-  const dare = unpackDare(packDare(g, day(0)));
-  assert.equal(dare.name, 'ABC');
-  assert.equal(dare.day, day(0));
+  const c = makeCourse('c'); const run = simulate(c, 1.3, 5); const g = toGhost(run, 'ABC');
+  for (let i = 1; i < TOTAL; i++) { const p = ghostAt(g, g.hits[i]); const l = at(c[i], g.hits[i]); assert.ok(Math.hypot(p.x - l.x, p.y - l.y) < c[i].r + 25, `lantern ${i}`); assert.equal(litAt(g, g.hits[i] + 1e-6), i + 1); }
+  const back = unpack(pack(g));
+  assert.deepEqual([...back.xy], [...g.xy]); assert.ok(Math.abs(back.time - g.time) < 0.001);
+  assert.ok(JSON.stringify(pack(g)).length < 12000, 'small enough for local storage');
 });
 test('dare: pack/unpack round trip', () => {
   const c = makeCourse('2027-01-01');
@@ -115,28 +114,26 @@ test('dare: invalid dare text gives null', () => {
     try { unpackDare(s); } catch { assert.fail('should not throw'); }
   }
 });
-test('dare: rude name becomes YOU', () => {
-  const g = { name: 'ASS', hits: Array(27).fill(0).map((_, i) => i * 1), misses: 0 };
-  const text = packDare(g, '2027-01-01');
-  const back = unpackDare(text);
-  assert.equal(back.name, 'YOU');
+test('dare: a rude name in a link written by hand comes out as YOU, a gap no hand can do is refused', () => {
+  const even = { name: 'ABC', hits: Array.from({ length: 27 }, (_, i) => i), misses: 0 };
+  // open the text, change bytes, repair the checksum: what a stranger with a script would do
+  const forge = (change) => { const b = [...atob(packDare(even, '2027-01-01').replace(/-/g, '+').replace(/_/g, '/'))].map((c) => c.charCodeAt(0)); change(b); b[46] = b.slice(0, 46).reduce((n, v) => n + v, 0) % 256; return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); };
+  assert.equal(unpackDare(forge(() => {})).name, 'ABC');
+  assert.equal(unpackDare(forge((b) => { b[3] = 65; b[4] = 83; b[5] = 83; })).name, 'YOU');
+  assert.equal(unpackDare(forge((b) => { b[7] = 0; b[8] = (b[8] & 15) | (11 << 4); })), null); // 55 ms
+  assert.equal(unpackDare(forge((b) => { b[0] = 2; })), null);
+  assert.equal(unpackDare(123), null);
 });
-test('dare: ghostOf rebuilds correctly', () => {
-  const c = makeCourse('2027-01-02');
-  const gOrig = toGhost(simulate(c, 1.2, 5), 'ABC');
-  const dare = unpackDare(packDare(gOrig, '2027-01-02'));
-  const g = ghostOf(c, dare);
-  for (let i = 0; i < 27; i++) {
-    const p = ghostAt(g, g.hits[i]);
-    const l = at(c[i], g.hits[i]);
-    // 1.5 is too tight for ghostAt() as it interpolates. Using 3.0 which is a reasonable bound for this interpolation.
-    assert.ok(Math.hypot(p.x - l.x, p.y - l.y) < 3.0, `hit ${i}`);
-    assert.equal(litAt(g, g.hits[i] + 0.001), i + 1);
+test('dare: the rebuilt ghost meets every lantern on time and never jumps', () => {
+  let worst = 0; let jump = 0;
+  for (let k = 0; k < 40; k++) {
+    const c = makeCourse(day(k)); const dare = unpackDare(packDare(toGhost(simulate(c, 1 + (k % 14) / 10, k), 'ABC'), day(k))); const g = ghostOf(c, dare);
+    assert.equal(g.hits.length, TOTAL); assert.equal(g.dare, true);
+    for (let i = 0; i < TOTAL; i++) { const p = ghostAt(g, g.hits[i]); const l = at(c[i], g.hits[i]); worst = Math.max(worst, Math.hypot(p.x - l.x, p.y - l.y)); assert.equal(litAt(g, g.hits[i] + 0.001), i + 1); }
+    for (let i = 2; i < g.xy.length; i += 2) jump = Math.max(jump, Math.hypot(g.xy[i] - g.xy[i - 2], g.xy[i + 1] - g.xy[i - 1]));
   }
-  for (let i = 0; i < g.xy.length / 2 - 1; i++) {
-    const d = Math.hypot(g.xy[i * 2 + 2] - g.xy[i * 2], g.xy[i * 2 + 3] - g.xy[i * 2 + 1]);
-    assert.ok(d < 160, `jump ${i} ${d}`);
-  }
+  // a ghost is stored 40 times a second, so between two samples it can be a little off; the smallest lantern has a radius of 25
+  assert.ok(worst < 4, `off by ${worst}`); assert.ok(jump < 160, `jump of ${jump}`);
 });
 test('the place in the race agrees with the final times', () => {
   const c = makeCourse('d'); const ghosts = houseGhosts(c, 'd'); const run = simulate(c, 1.37, 9);

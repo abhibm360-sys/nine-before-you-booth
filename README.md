@@ -45,6 +45,10 @@ At the end of the day, **Save today's scores as a file** writes a CSV. **Clear g
 
 On a quiet morning nine house ghosts fill the queue, from about 10 to 27 seconds. Real players replace them one by one.
 
+## At home
+
+The same game has a second edition for the web, `dist/home/index.html`. There is no queue at home, so the queue is you: every run you finish becomes one of the next nine. **Dare a friend** copies a link that carries your whole run in 63 characters. Whoever opens it races your ghost on the course of that day. No server and no account are involved. **Options**, **Party** turns it back into the booth game for passing the mouse around.
+
 ## Code
 
 No engine and no runtime dependency: canvas, Web Audio and plain JavaScript modules. The font and the bundler are the only packages.
@@ -61,8 +65,10 @@ tools/      build, a real-mouse round, the booth test, the loudness check
 
 | Command | What it does |
 |---|---|
-| `npm test` | checks, among other things, a course for every day of a year, exact ghost replays and full or broken storage |
-| `npm run build` | writes `dist/web` and the single file `dist/one/index.html` |
+| `npm test` | checks, among other things, a course for every day of a year, exact ghost replays, full or broken storage and forged links |
+| `npm run build` | writes `dist/web`, the single file for a booth `dist/one/index.html` and the one for the web `dist/home/index.html` |
+| `node tools/trailer.mjs` | films the trailer frame by frame, with the game's own sound |
+| `node tools/cover.mjs` | draws the cover pictures |
 | `node tools/play.mjs` | plays a full round in a browser with a real mouse |
 | `node tools/lock.mjs` | tries the lock on the booth settings with a real mouse and keyboard |
 | `node tools/sky.mjs` | pictures of the sky after 40 and 250 players |

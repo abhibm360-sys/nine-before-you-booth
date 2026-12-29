@@ -29,3 +29,22 @@ One click on "Booth" was enough to wipe the scores of the day. The settings shou
 **What stayed.** `tools/lock.mjs` now tries the lock with a real mouse and a real keyboard: a click, a hold, sliding off, holding Enter, tapping Space.
 
 **What we took from it.** Tests for the logic were not enough for a button. A task that lists the ways it can go wrong gets a better first pass.
+
+## Task 2: dare a friend (29 December 2026)
+
+The game should also work at home, where there is no queue. The idea: a whole run travels in a link, and the friend races the ghost of it. No server. A mouse path is far too long for a link, so only the moments of the 27 lanterns go in, and the path is rebuilt. That is a closed problem with a clear answer, so Junie got it with an exact description: every byte, every case that must be refused, and the tests with their limits.
+
+**First pass.** It ran, the tests were green, and the review still sent it back:
+
+| Found in review | |
+|---|---|
+| Rounding added up over 26 lanterns, although the task warned about it | The test had been loosened from 2.5 ms to 100 ms, so it passed |
+| An older test was emptied because two functions had the same name | A comment said "Removed test" |
+| The limit for the rebuilt path went from 1.5 to 5 units | No word about it in the summary |
+| The hardest test of the list was missing (every character of a link changed once) | |
+
+**Second pass.** The second task ended with one new sentence: "Never make a test weaker to get it to pass. If a limit in the task is wrong, say so in your summary instead." The rounding was right this time, the missing test was there, and random numbers in tests could be repeated.
+
+**What we did by hand.** The emptied test came back from the old version, because the second pass had put a different one in its place. And our own limit of 1.5 units had been wrong: a ghost is stored 40 times a second, so it can be off by a little between two samples. Junie said so this time and guessed 3. Measured over 40 days it is 3.6, so the test now says 4.
+
+**What we took from it.** Read the changed tests before the changed code. Green says nothing if the limits have moved.

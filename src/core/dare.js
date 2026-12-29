@@ -1,15 +1,14 @@
-/**
- * A dare is a link that carries only the hit times to keep it short.
- * The path is rebuilt from these times and the course to save space.
- */
+// A dare: one run as 63 characters in a link, so a friend can race it without any server.
+// The mouse path would be far too long, so the link carries only the name, the day and when each lantern was lit.
+// The path in between is rebuilt from the course. Strangers can write such a link by hand: unpack() believes nothing.
 import { clean } from './queue.js';
 import { at } from './course.js';
 import { toGhost } from './run.js';
 
-const STEP = 0.005;
-const BYTES = 47;
+const STEP = 0.005; // seconds; times are stored in these steps
+const BYTES = 47; // version, day (2), name (3), misses, 26 gaps of 12 bits, checksum
 const TEXT_LEN = 63;
-const MIN_GAP = 12;
+const MIN_GAP = 12; // 60 ms: no hand is faster
 
 export const pack = (ghost, day) => {
   const bytes = new Uint8Array(BYTES);
@@ -20,9 +19,7 @@ export const pack = (ghost, day) => {
   const name = clean(ghost.name).padEnd(3, ' ');
   for (let i = 0; i < 3; i++) bytes[3 + i] = name.charCodeAt(i);
   bytes[6] = Math.min(255, ghost.misses);
-  
-  const steps = ghost.hits.map(h => Math.round(h / STEP));
-  
+  const steps = ghost.hits.map((h) => Math.round(h / STEP)); // round first, then subtract, so that rounding never adds up
   for (let i = 0; i < 26; i++) {
     const gap = Math.min(4095, steps[i + 1] - steps[i]);
     const offset = 7 + Math.floor(i * 1.5);
@@ -81,7 +78,7 @@ export const ghostOf = (course, dare) => {
     const l1 = course[i];
     const l2 = course[i + 1];
     const p1 = at(l1, dare.hits[i]);
-    const p2 = at(l2, dare.hits[i+1]);
+    const p2 = at(l2, dare.hits[i + 1]);
     const duration = dare.hits[i + 1] - dare.hits[i];
     const steps = Math.round(duration * 90);
     const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);

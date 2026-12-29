@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-edition="booth">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
@@ -11,7 +11,7 @@
 </head>
 <body data-phase="attract">
 <canvas id="stage" aria-label="Lanterns in the night sky. Click the glowing lantern as fast as you can."></canvas>
-<header id="title"><h1>Nine Before You</h1><p>Light the lanterns. Beat the ghosts of the last nine players.</p></header>
+<header id="title"><h1>Nine Before You</h1><p id="line">Light the lanterns. Beat the ghosts of the last nine players.</p></header>
 <div id="hud" aria-hidden="true"><div id="place"><b>1st</b><span>of ten</span></div><div id="steps"></div><div id="clock">0.00</div></div>
 <div id="toast" role="status"></div>
 <div id="photo" hidden><b id="photo-place"></b><span id="photo-gap"></span></div>
@@ -19,17 +19,18 @@
 <section id="card" hidden aria-live="polite">
   <div id="left"><p id="kicker"></p><h2 id="time"></h2><p id="where"></p><div id="skills"></div><p id="tip"></p></div>
   <ol id="race"></ol>
-  <div id="buttons"><button id="again" type="button"></button><button id="finish" type="button"></button></div>
+  <div id="buttons"><button id="again" type="button"></button><button id="finish" type="button"></button><input id="link" readonly hidden aria-label="Link to your ghost"></div>
 </section>
-<section id="name" hidden><h2>Leave your ghost</h2><p>The next nine players will race it.</p><div id="slots"><span></span><span></span><span></span></div><div id="keys"></div><div class="row"><button id="back" type="button">Delete</button><button id="save" type="button">Haunt them</button></div></section>
-<aside id="wall" hidden><p id="brand">Nine Before You</p><h2>Today's fastest</h2><ol id="best"></ol><p id="count"></p></aside>
+<section id="name" hidden><h2 id="who">Leave your ghost</h2><p id="why">The next nine players will race it.</p><div id="slots"><span></span><span></span><span></span></div><div id="keys"></div><div class="row"><button id="back" type="button">Delete</button><button id="save" type="button">Haunt them</button></div></section>
+<aside id="wall" hidden><p id="brand">Nine Before You</p><h2 id="fastest">Today's fastest</h2><ol id="best"></ol><p id="count"></p></aside>
 <button id="gear" type="button" aria-label="Booth settings">Booth</button>
-<dialog id="booth"><h2>Booth settings</h2>
-  <label>Runs for each player <select id="tries"><option>1</option><option selected>2</option><option>3</option></select></label>
+<dialog id="booth"><h2 id="settings">Booth settings</h2>
+  <label><input id="party" type="checkbox"> Party: pass the mouse around</label>
+  <label class="crowd">Runs for each player <select id="tries"><option>1</option><option selected>2</option><option>3</option></select></label>
   <label><input id="sound" type="checkbox" checked> Sound</label>
-  <button id="open" type="button">Open the board on a second screen</button>
+  <button id="open" class="crowd" type="button">Open the board on a second screen</button>
   <button id="full" type="button">Full screen</button>
-  <button id="csv" type="button">Save today's scores as a file</button>
+  <button id="csv" class="crowd" type="button">Save today's scores as a file</button>
   <button id="wipe" type="button">Clear ghosts and scores</button>
   <button id="close" type="button">Back to the game</button>
 </dialog>

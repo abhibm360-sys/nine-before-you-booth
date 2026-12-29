@@ -1,5 +1,6 @@
 // The booth loop: ghosts race by themselves, a click on the first lantern starts a run,
 // the result, the name, and the next player. Nobody has to press "new game".
+// At home (data-edition="home") the queue is you: every run becomes one of the nine, and a run fits into a link to dare a friend.
 import { makeCourse, TOTAL, PER_VERSE, VERSES, at } from './core/course.js';
 import { Run, toGhost, placeAt, litAt, PUFF } from './core/run.js';
 import { Flow, duel } from './core/flow.js';
@@ -7,6 +8,7 @@ import { Hold } from './core/hold.js';
 import { houseGhosts } from './core/house.js';
 import { profile } from './core/profile.js';
 import { Queue, clean } from './core/queue.js';
+import { pack, unpack, ghostOf } from './core/dare.js';
 import { Scene } from './view/scene.js';
 import { Sound } from './view/audio.js';
 
@@ -14,11 +16,15 @@ const $ = (id) => document.getElementById(id);
 const say = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
 const params = new URLSearchParams(location.search);
 const isBoard = params.has('board');
+const atHome = !isBoard && (document.documentElement.dataset.edition === 'home' || params.has('home'));
+const dared = () => (atHome ? unpack(new URLSearchParams(location.hash.slice(1)).get('dare') || '') : null);
 const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 const today = () => { const d = new Date(); return params.get('day') || `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const storage = (() => { try { const s = window.localStorage; s.setItem('nine-test', '1'); s.removeItem('nine-test'); return s; } catch { return null; } })();
 const wire = (() => { try { return new BroadcastChannel('nine-before-you'); } catch { return null; } })();
 const seconds = () => performance.now() / 1000;
+const recall = (k) => { try { return storage?.getItem(`nine-before-you/${k}`); } catch { return null; } };
+const remember = (k, v) => { try { storage?.setItem(`nine-before-you/${k}`, v); } catch { /* full: the game goes on */ } };
 
 const IDLE = { race: 7, card: 25, name: 20, bye: 6 }; // seconds without a sign of life before the booth resets itself
 
@@ -26,20 +32,24 @@ class Game {
   constructor() {
     this.scene = new Scene($('stage')); this.sound = new Sound();
     this.tries = 2; this.phase = 'attract'; this.cursor = null; this.touch = 0; this.letters = ''; this.hold = new Hold();
-    this.newDay(); this.steps(); this.keys(); this.attract();
+    this.home = atHome; this.me = recall('me') || ''; this.newDay(); this.steps(); this.keys(); this.attract();
     this.last = seconds(); this.t0 = this.last;
     requestAnimationFrame(() => this.frame());
   }
   newDay() {
-    this.day = today(); this.course = makeCourse(this.day); this.house = houseGhosts(this.course, this.day);
-    this.queue = new Queue(storage, this.day, this.house); this.rivals = this.queue.rivals();
+    const dare = dared(); this.day = dare?.day || today(); this.course = makeCourse(this.day); this.house = houseGhosts(this.course, this.day);
+    this.dare = dare && ghostOf(this.course, dare); // a dare from another day plays that day's sky and leaves today's scores alone
+    this.queue = new Queue(this.day === today() ? storage : null, this.day, this.house); this.rivals = this.lineup();
+    if (this.dare) { say('line', `${this.dare.name} lit all 27 lanterns in ${this.dare.time.toFixed(2)} seconds. Beat that ghost.`); document.body.classList.add('dared'); }
   }
+  /** The nine of the next race. The ghost from a link always takes one of the places. */
+  lineup() { const nine = this.queue.rivals(); return this.dare ? [this.dare, ...nine.slice(0, 8)] : nine; }
 
   // ---- phases
   show(phase) { this.phase = phase; document.body.dataset.phase = phase === 'race' ? 'race' : phase === 'attract' ? 'attract' : 'done'; this.alive = seconds(); }
   attract() {
-    if (today() !== this.day) this.newDay();
-    this.best = null; this.left = this.tries; this.letters = ''; this.rivals = this.queue.rivals(); this.t0 = seconds();
+    if (!this.dare && today() !== this.day) this.newDay();
+    this.best = null; this.left = this.tries; this.letters = ''; this.rivals = this.lineup(); this.t0 = seconds();
     $('card').hidden = $('name').hidden = true; this.scene.clear(); this.show('attract'); this.wall(); this.tell('queue');
     this.run = new Run(this.course);
   }
@@ -68,7 +78,8 @@ class Game {
     const { run } = this; const time = run.time; this.left--;
     if (!this.best || time < this.best.time) this.best = run;
     const place = placeAt(run.hits, this.rivals, time); const p = profile(this.course, run); const beaten = 10 - place;
-    say('kicker', place === 1 ? 'All nine beaten!' : beaten === 0 ? 'They got you this time' : `You beat ${beaten} of nine`);
+    const duel = this.dare && time - this.dare.time;
+    say('kicker', this.dare ? (duel < 0 ? `You beat ${this.dare.name} by ${(-duel).toFixed(2)} s!` : `${this.dare.name} stays ahead by ${duel.toFixed(2)} s`) : place === 1 ? 'All nine beaten!' : beaten === 0 ? 'They got you this time' : `You beat ${beaten} of nine`);
     $('time').innerHTML = `${time.toFixed(2)}<small>seconds</small>`;
     const ahead = this.rivals.filter((g) => g.time < time).sort((a, b) => b.time - a.time)[0];
     say('where', ahead ? `${ahead.name} is next: ${(time - ahead.time).toFixed(2)} seconds faster than you.` : 'Nobody in the last nine was faster.');
@@ -77,19 +88,34 @@ class Game {
     const rows = [...this.rivals.map((g) => ({ n: g.name, t: g.time })), { n: 'You', t: time, me: true }].sort((a, b) => a.t - b.t); const slow = rows[9].t;
     $('race').innerHTML = rows.map((r, i) => `<li${r.me ? ' class="me"' : ''}><span>${i + 1}</span><b></b><i style="--v:${Math.round(18 + 82 * (r.t / slow))}%"></i><span>${r.t.toFixed(2)}</span></li>`).join('');
     [...$('race').querySelectorAll('b')].forEach((b, i) => { b.textContent = rows[i].n; });
-    $('again').hidden = this.left < 1; say('again', this.left === 1 ? 'One more run' : `Again (${this.left} left)`); say('finish', 'Leave my ghost');
+    $('again').hidden = !this.home && this.left < 1; say('again', this.home ? 'Again' : this.left === 1 ? 'One more run' : `Again (${this.left} left)`); say('finish', this.home ? (duel < 0 ? `Dare ${this.dare.name} back` : 'Dare a friend') : 'Leave my ghost'); $('link').hidden = true;
+    if (this.home) this.keep(run);
     this.show('card'); this.tell('queue'); this.sound.pulse(false, 0); this.scene.finale(place); this.sound.finale(place);
     // the photo finish: the place and the nearest ghost, in hundredths, before the card with the details
-    const near = [...this.rivals].sort((a, b) => Math.abs(a.time - time) - Math.abs(b.time - time))[0]; const gap = near.time - time;
+    const near = this.dare || [...this.rivals].sort((a, b) => Math.abs(a.time - time) - Math.abs(b.time - time))[0]; const gap = near.time - time;
     say('photo-place', place === 1 ? 'First!' : `${nth(place)} of ten`); say('photo-gap', `${Math.abs(gap).toFixed(2)} s ${gap >= 0 ? 'ahead of' : 'behind'} ${near.name}`); $('photo').hidden = false;
     const mine = run; setTimeout(() => { $('photo').hidden = true; if (this.phase === 'card' && this.run === mine) { $('card').hidden = false; this.alive = seconds(); } }, 2100);
   }
-  again() { if (this.left < 1) return; $('card').hidden = true; this.scene.clear(); this.run = new Run(this.course); this.show('attract'); this.phase = 'ready'; this.t0 = seconds(); }
-  ask() { $('card').hidden = true; $('name').hidden = false; this.show('name'); this.slots(); }
+  /** At home every finished run is one of the next nine, without asking. */
+  keep(run) { this.queue.add(toGhost(run, 'OLD YOU')); }
+  /** The best run of this visit as a link. A phone opens its share sheet, a computer copies the link. */
+  async send() {
+    const g = toGhost(this.best, this.me || 'YOU'); const url = new URL(location.href); url.search = ''; url.hash = `dare=${pack(g, this.day)}`;
+    const text = `I lit 27 lanterns in ${g.time.toFixed(2)} seconds. Beat my ghost:`; const done = (what) => { say('finish', what); setTimeout(() => { if (this.phase === 'card') say('finish', 'Dare a friend'); }, 2600); };
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) { try { await navigator.share({ title: 'Nine Before You', text, url: url.href }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(`${text} ${url.href}`); done('Link copied. Send it!'); } catch { const box = $('link'); box.value = url.href; box.hidden = false; box.focus(); box.select(); done('Copy the link'); }
+  }
+  again() { if (this.home) this.rivals = this.lineup(); else if (this.left < 1) return; $('card').hidden = true; this.scene.clear(); this.run = new Run(this.course); this.show('attract'); this.phase = 'ready'; this.t0 = seconds(); }
+  ask() {
+    if (this.home && this.me) { this.send(); return; }
+    $('card').hidden = true; $('name').hidden = false; this.show('name'); this.slots();
+    say('who', this.home ? 'Who is daring?' : 'Leave your ghost'); say('why', this.home ? 'Three letters for your ghost. Your friend will see them.' : 'The next nine players will race it.'); say('save', this.home ? 'Get my link' : 'Haunt them');
+  }
   save() {
     if (this.phase !== 'name' && this.phase !== 'card') return;
+    if (this.home) { this.me = clean(this.letters); remember('me', this.me); $('name').hidden = true; $('card').hidden = false; this.show('card'); this.send(); return; }
     const place = this.queue.add(toGhost(this.best, clean(this.letters))); $('name').hidden = $('card').hidden = $('photo').hidden = true;
-    this.show('bye'); this.scene.send(clean(this.letters)); this.sound.send(); this.toast(place === 1 ? 'Fastest today! Now haunt the next nine.' : place ? `${nth(place)} fastest today. Now haunt the next nine.` : 'You are a ghost now. Haunt the next nine.', true); this.rivals = this.queue.rivals(); this.wall(); this.tell('queue');
+    this.show('bye'); this.scene.send(clean(this.letters)); this.sound.send(); this.toast(place === 1 ? 'Fastest today! Now haunt the next nine.' : place ? `${nth(place)} fastest today. Now haunt the next nine.` : 'You are a ghost now. Haunt the next nine.', true); this.rivals = this.lineup(); this.wall(); this.tell('queue');
   }
 
   // ---- small parts of the page
@@ -103,7 +129,7 @@ class Game {
   slots() { [...$('slots').children].forEach((s, i) => { s.textContent = this.letters[i] || ''; s.classList.toggle('now', i === this.letters.length); }); }
   wall() {
     const { board, played } = this.queue; $('wall').hidden = !isBoard && !board.length; const best = $('best'); best.innerHTML = board.slice(0, isBoard ? 10 : 5).map((e, i) => `<li><span>${i + 1}</span><b></b><span>${e.time.toFixed(2)}</span></li>`).join('');
-    [...best.querySelectorAll('b')].forEach((b, i) => { b.textContent = board[i].name; }); say('count', played ? `${(played * TOTAL).toLocaleString('en')} lanterns in the sky, lit by ${played} ${played === 1 ? 'player' : 'players'} today` : 'An empty sky. Light the first lanterns.');
+    [...best.querySelectorAll('b')].forEach((b, i) => { b.textContent = board[i].name === 'OLD YOU' ? 'You' : board[i].name; }); say('count', !played ? 'An empty sky. Light the first lanterns.' : this.home ? `${(played * TOTAL).toLocaleString('en')} lanterns in your sky today` : `${(played * TOTAL).toLocaleString('en')} lanterns in the sky, lit by ${played} ${played === 1 ? 'player' : 'players'} today`);
   }
   /** Overtaking: who is ahead of the player right now, and a sign whenever that changes. */
   meet(hits, t, now) {
@@ -126,14 +152,14 @@ class Game {
       const heard = this.rivals.reduce((n, g) => n + litAt(g, t), 0); if (heard > this.heard) { const g = this.rivals[Math.floor(Math.random() * 9)]; const k = Math.min(TOTAL - 1, Math.max(0, litAt(g, t) - 1)); this.sound.ghost(k, (this.course[k].x - 800) / 900); } this.heard = heard;
       if (now - this.alive > IDLE.race) { this.sound.pulse(false, 0); this.attract(); }
     } else this.sound.pulse(false, 0);
-    if (this.phase === 'card' && now - this.alive > IDLE.card) this.save();
-    if (this.phase === 'name' && now - this.alive > IDLE.name) this.save();
+    if (this.phase === 'card' && !this.home && now - this.alive > IDLE.card) this.save();
+    if (this.phase === 'name' && !this.home && now - this.alive > IDLE.name) this.save();
     if (this.phase === 'bye' && now - this.alive > IDLE.bye) this.attract();
     const progress = this.hold.tick(now);
     const gear = $('gear');
     const p = `${progress * 100}%`;
     if (gear.style.getPropertyValue('--progress') !== p) gear.style.setProperty('--progress', p);
-    const text = progress > 0 && progress < 1 ? 'Hold for settings' : 'Booth';
+    const text = atHome ? 'Options' : progress > 0 && progress < 1 ? 'Hold for settings' : 'Booth';
     if (gear.textContent !== text) gear.textContent = text;
     if (progress === 1) { $('booth').showModal(); this.hold.release(); }
     const out = racing && run.start !== null ? Math.max(0, (run.out - t) / PUFF) : 0; const cursor = this.cursor && (racing || this.phase === 'attract' || this.phase === 'ready') ? { ...this.cursor, out } : null;
@@ -179,12 +205,15 @@ addEventListener('keydown', (e) => {
 if (!isBoard) {
   const box = $('booth'); 
   const gear = $('gear');
-  gear.onpointerdown = (e) => { e.preventDefault(); game.hold.press(seconds()); };
-  gear.onpointerup = gear.onpointerleave = gear.onpointercancel = () => { game.hold.release(); gear.textContent = 'Booth'; gear.style.setProperty('--progress', '0%'); };
-  gear.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); game.hold.press(seconds()); } };
+  gear.onpointerdown = (e) => { e.preventDefault(); if (atHome) $('booth').showModal(); else game.hold.press(seconds()); };
+  gear.onpointerup = gear.onpointerleave = gear.onpointercancel = () => { game.hold.release(); gear.textContent = atHome ? 'Options' : 'Booth'; gear.style.setProperty('--progress', '0%'); };
+  gear.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (atHome) $('booth').showModal(); else game.hold.press(seconds()); } };
   gear.oncontextmenu = (e) => e.preventDefault(); // a long press on a touch screen must not open a menu
-  gear.onkeyup = gear.onblur = () => { game.hold.release(); gear.textContent = 'Booth'; gear.style.setProperty('--progress', '0%'); };
+  gear.onkeyup = gear.onblur = () => { game.hold.release(); gear.textContent = atHome ? 'Options' : 'Booth'; gear.style.setProperty('--progress', '0%'); };
   $('close').onclick = () => box.close();
+  // at home the same game can be passed around: two runs each, three letters, the board on a second screen
+  const dress = () => { document.body.classList.toggle('home', game.home); say('settings', atHome ? 'Options' : 'Booth settings'); say('fastest', game.home ? 'Your best today' : "Today's fastest"); };
+  $('party').onchange = (e) => { game.home = !e.target.checked; dress(); game.attract(); }; dress(); if (atHome) { $('gear').setAttribute('aria-label', 'Options'); addEventListener('hashchange', () => location.reload()); } else $('party').closest('label').hidden = true;
   $('tries').onchange = (e) => { game.tries = +e.target.value; game.left = game.tries; }; $('sound').onchange = (e) => { game.sound.unlock(); game.sound.set(e.target.checked); };
   $('open').onclick = () => { const u = new URL(location.href); u.searchParams.set('board', '1'); window.open(u, 'nine-board', 'popup,width=1280,height=720'); };
   $('full').onclick = () => { box.close(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };

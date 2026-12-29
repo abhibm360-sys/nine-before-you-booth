@@ -177,7 +177,8 @@ export class Scene {
       const o = this.seen[i] || p; const v = (p.x - o.x); this.lean[i] = (this.lean[i] || 0) * 0.86 + Math.max(-1, Math.min(1, v / 22)) * 0.14; this.seen[i] = p;
       const fade = phase === 'race' && t > g.time ? Math.max(0, 1 - (t - g.time) / 3) : 1;
       const sp = (this.spin[i] = Math.max(0, (this.spin[i] || 0) - 0.03)); const rank = phase === 'race' && away ? away[i] : 1;
-      this.ghost(p.x, p.y, i, g.name, alpha * fade * (rank < 0 ? 0.5 : 1), now, this.lean[i] + sp * sp * 12.566, (phase === 'race' ? (rank < 0 ? 0.7 : 0.88) : 1) * (1 - 0.35 * Math.sin(sp * Math.PI)), rank < 0);
+      if (g.dare) this.shine(p.x, p.y, 105, 0.5 * alpha * fade); // the ghost from the link is easy to find
+      this.ghost(p.x, p.y, i, g.name, g.dare ? Math.min(1, alpha * 1.5) * fade : alpha * fade * (rank < 0 ? 0.5 : 1), now, this.lean[i] + sp * sp * 12.566, (g.dare ? 1.2 : phase === 'race' ? (rank < 0 ? 0.7 : 0.88) : 1) * (1 - 0.35 * Math.sin(sp * Math.PI)), rank < 0);
     }
   }
   ghost(px, py, i, name, alpha, now, lean = 0, size = 1, sad = false) {

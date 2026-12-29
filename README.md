@@ -8,6 +8,14 @@ A run takes between 10 and 28 seconds. There is no menu and no tutorial: the fir
 
 At a booth most people spend their time waiting. Here the queue is the opponent: whoever has just played watches their own ghost run against a stranger, and whoever comes next already knows whom they want to beat.
 
+## What the crowd sees
+
+- **The sky fills up.** Every player leaves 27 lanterns in the sky, for the whole day. The first ones hang close by; later in the day they become a river of lights. The counter under the best times says how many there are.
+- **Your lantern goes up.** After the run a big lantern with your three letters rises over the booth.
+- **Overtaking shows.** A ghost you pass spins, shrinks and falls back with a sad face. One that passes you says so.
+- **The flame shows your form.** Quick lanterns in a row turn it from orange to gold, blue and violet, and the music gets fuller. A miss cools it. It never changes the time.
+- **Photo finish.** Before the numbers comes one line: your place, and the gap to the nearest ghost in hundredths.
+
 ## What it trains
 
 Every course has three verses of nine lanterns, one for each part of aiming:
@@ -42,7 +50,7 @@ On a quiet morning nine house ghosts fill the queue, from about 10 to 27 seconds
 No engine and no runtime dependency: canvas, Web Audio and plain JavaScript modules. The font and the bundler are the only packages.
 
 ```
-src/core/   the game without a screen: course, run, ghosts, queue, skill scores
+src/core/   the game without a screen: course, run, ghosts, queue, flow, skill scores
 src/view/   drawing and sound
 src/main.js the booth loop
 test/       tests for src/core
@@ -56,6 +64,7 @@ tools/      build, a real-mouse round, the booth test, the loudness check
 | `npm test` | checks, among other things, a course for every day of a year, exact ghost replays and full or broken storage |
 | `npm run build` | writes `dist/web` and the single file `dist/one/index.html` |
 | `node tools/play.mjs` | plays a full round in a browser with a real mouse |
+| `node tools/sky.mjs` | pictures of the sky after 40 and 250 players |
 | `node tools/soak.mjs 300` | sends 300 players through the booth, some of whom walk off mid-run |
 
 The last booth test: 300 players, about three hours of booth time, 18 of them gone in the middle of a run, no errors, memory level at 2.7 MB.

@@ -60,20 +60,26 @@ export class Sound {
     this.hiss(0.1, 500, 6000, 0.5, t);
     if (end) [62, 69, 74, 78, 81, 86].forEach((n, k) => this.strike(n, 0.2, { t: t + 0.09 * k, long: 2.6, pan: (k - 2.5) * 0.2 }));
   }
+  /** The flame gets hotter: a quick run upwards, higher each time. */
+  flare(level) { if (!this.ctx) return; const t = this.ctx.currentTime; this.hiss(0.09, 900, 7000, 0.35, t); [0, 7, 12].forEach((d, k) => this.strike(69 + level * 5 + d, 0.1, { t: t + 0.045 * k, long: 0.6, wet: 0.8 })); }
+  finale(place) { if (!this.ctx) return; const t = this.ctx.currentTime + 0.35; const n = place === 1 ? 12 : place <= 3 ? 8 : 5; for (let k = 0; k < n; k++) { const at = t + k * 0.19; const g = this.gain(0, this.master); g.gain.setValueAtTime(0.3, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.3); const o = this.ctx.createOscillator(); o.frequency.setValueAtTime(130, at); o.frequency.exponentialRampToValueAtTime(42, at + 0.2); o.connect(g); o.start(at); o.stop(at + 0.32); this.hiss(0.07, 5200, 1500, 0.4, at); } }
+  send() { if (!this.ctx) return; const t = this.ctx.currentTime; [50, 57, 62, 66, 69, 74, 78, 81].forEach((n, k) => this.strike(n, 0.16, { t: t + 0.13 * k, long: 2.4, wet: 0.9, pan: (k - 3.5) * 0.12 })); }
   tap() { if (this.ctx) this.strike(74, 0.1, { long: 0.2, wet: 0.2 }); }
   place(up) { if (this.ctx) this.strike(up ? 86 : 57, up ? 0.06 : 0.05, { long: 0.3, wet: 0.6, bright: 0.4 }); }
 
   /** The bed under a run: a soft pulse that opens up from verse to verse. Call it every frame. */
-  pulse(racing, verse) {
+  pulse(racing, verse, heat = 0) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     if (racing !== this.bed) { this.bed = racing; this.music.gain.setTargetAtTime(racing ? 0.5 : 0, now, racing ? 0.05 : 0.5); this.next = now + 0.02; this.beat = 0; }
     if (!racing) return;
-    this.tone.frequency.setTargetAtTime([700, 1500, 3200][verse], now, 0.4);
+    this.tone.frequency.setTargetAtTime([700, 1300, 2400][verse] * (1 + 0.45 * heat), now, 0.25);
     const step = 60 / 126 / 2;
     while (this.next < now + 0.12) {
       const t = this.next; const b = this.beat++; const chord = CHORDS[verse];
       if (b % 2 === 0) { const o = this.ctx.createOscillator(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12); const g = this.gain(0, this.music); g.gain.setValueAtTime(0.62, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2); o.connect(g); o.start(t); o.stop(t + 0.22); }
+      if (heat > 0 && b % 2) this.hiss(0.035 + 0.02 * heat, 7000, 9000, 0.05, t); // hats come in with the flow
+      if (heat > 1 && b % 4 === 2) this.hiss(0.12, 2200, 1200, 0.12, t);
       const n = chord[[0, 2, 3, 2, 4, 2, 3, 1][b % 8]];
       const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n); const g = this.gain(0, this.tone);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(b % 8 === 0 ? 0.24 : 0.13, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + step * 1.3); o.connect(g); o.start(t); o.stop(t + step * 1.4);

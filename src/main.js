@@ -1,7 +1,8 @@
 // The booth loop: ghosts race by themselves, a click on the first lantern starts a run,
 // the result, the name, and the next player. Nobody has to press "new game".
-import { makeCourse, TOTAL, PER_VERSE, VERSES, STAGE, at } from './core/course.js';
+import { makeCourse, TOTAL, PER_VERSE, VERSES, at } from './core/course.js';
 import { Run, toGhost, placeAt, litAt, PUFF } from './core/run.js';
+import { Flow, duel } from './core/flow.js';
 import { houseGhosts } from './core/house.js';
 import { profile } from './core/profile.js';
 import { Queue, clean } from './core/queue.js';
@@ -42,7 +43,7 @@ class Game {
     this.run = new Run(this.course);
   }
   begin() {
-    this.run = new Run(this.course); $('card').hidden = true; this.scene.clear(); this.place = 0; this.heard = 0; this.told = 0; this.placeAt = 0; $('wall').hidden = true; this.show('race');
+    this.run = new Run(this.course); $('card').hidden = true; this.scene.clear(); this.place = 0; this.heard = 0; this.told = 0; this.placeAt = 0; this.flow = new Flow(this.course); this.away = this.rivals.map(() => 1); this.met = this.rivals.map(() => 0); $('wall').hidden = true; this.show('race');
     document.querySelectorAll('#steps s').forEach((s) => s.classList.remove('on'));
   }
   press(x, y) {
@@ -56,10 +57,11 @@ class Game {
     const i = this.run.next; const what = this.run.press(x, y, now);
     if (what === 'lit') {
       const p = at(this.course[i], this.run.hits[i]); const end = i % PER_VERSE === PER_VERSE - 1;
-      this.scene.burst(p.x, p.y, end); this.sound.lit(i, (p.x - 800) / 900); document.querySelectorAll('#steps s')[i].classList.add('on');
+      this.scene.burst(p.x, p.y, end); this.scene.ring(p.x, p.y, this.course[i].r); this.sound.lit(i, (p.x - 800) / 900);
+      if (i > 0 && this.flow.lit(i, this.run.hits) > 0) { this.scene.flare(p.x, p.y, this.flow.heat); this.sound.flare(this.flow.heat); } document.querySelectorAll('#steps s')[i].classList.add('on');
       if (end) this.scene.release(this.course, Math.floor(i / PER_VERSE), this.run.hits[i]);
       if (this.run.done) this.finish(); else if (end) this.toast(`${VERSES[Math.floor(i / PER_VERSE) + 1].name}: ${VERSES[Math.floor(i / PER_VERSE) + 1].hint}`);
-    } else if (what === 'miss' && this.run.start !== null) { this.sound.miss(); this.scene.smoke(x, y); }
+    } else if (what === 'miss' && this.run.start !== null) { this.flow.miss(); this.sound.miss(); this.scene.smoke(x, y); }
   }
   finish() {
     const { run } = this; const time = run.time; this.left--;
@@ -75,15 +77,18 @@ class Game {
     $('race').innerHTML = rows.map((r, i) => `<li${r.me ? ' class="me"' : ''}><span>${i + 1}</span><b></b><i style="--v:${Math.round(18 + 82 * (r.t / slow))}%"></i><span>${r.t.toFixed(2)}</span></li>`).join('');
     [...$('race').querySelectorAll('b')].forEach((b, i) => { b.textContent = rows[i].n; });
     $('again').hidden = this.left < 1; say('again', this.left === 1 ? 'One more run' : `Again (${this.left} left)`); say('finish', 'Leave my ghost');
-    this.show('card'); this.tell('queue'); this.sound.pulse(false, 0);
-    setTimeout(() => { if (this.phase === 'card') { $('card').hidden = false; this.alive = seconds(); } }, 1100);
+    this.show('card'); this.tell('queue'); this.sound.pulse(false, 0); this.scene.finale(place); this.sound.finale(place);
+    // the photo finish: the place and the nearest ghost, in hundredths, before the card with the details
+    const near = [...this.rivals].sort((a, b) => Math.abs(a.time - time) - Math.abs(b.time - time))[0]; const gap = near.time - time;
+    say('photo-place', place === 1 ? 'First!' : `${nth(place)} of ten`); say('photo-gap', `${Math.abs(gap).toFixed(2)} s ${gap >= 0 ? 'ahead of' : 'behind'} ${near.name}`); $('photo').hidden = false;
+    const mine = run; setTimeout(() => { $('photo').hidden = true; if (this.phase === 'card' && this.run === mine) { $('card').hidden = false; this.alive = seconds(); } }, 2100);
   }
   again() { if (this.left < 1) return; $('card').hidden = true; this.scene.clear(); this.run = new Run(this.course); this.show('attract'); this.phase = 'ready'; this.t0 = seconds(); }
   ask() { $('card').hidden = true; $('name').hidden = false; this.show('name'); this.slots(); }
   save() {
     if (this.phase !== 'name' && this.phase !== 'card') return;
-    const place = this.queue.add(toGhost(this.best, clean(this.letters))); $('name').hidden = $('card').hidden = true;
-    this.show('bye'); this.toast(place === 1 ? 'Fastest today! Now haunt the next nine.' : place ? `${nth(place)} fastest today. Now haunt the next nine.` : 'You are a ghost now. Haunt the next nine.', true); this.rivals = this.queue.rivals(); this.wall(); this.tell('queue');
+    const place = this.queue.add(toGhost(this.best, clean(this.letters))); $('name').hidden = $('card').hidden = $('photo').hidden = true;
+    this.show('bye'); this.scene.send(clean(this.letters)); this.sound.send(); this.toast(place === 1 ? 'Fastest today! Now haunt the next nine.' : place ? `${nth(place)} fastest today. Now haunt the next nine.` : 'You are a ghost now. Haunt the next nine.', true); this.rivals = this.queue.rivals(); this.wall(); this.tell('queue');
   }
 
   // ---- small parts of the page
@@ -97,10 +102,17 @@ class Game {
   slots() { [...$('slots').children].forEach((s, i) => { s.textContent = this.letters[i] || ''; s.classList.toggle('now', i === this.letters.length); }); }
   wall() {
     const { board, played } = this.queue; $('wall').hidden = !isBoard && !board.length; const best = $('best'); best.innerHTML = board.slice(0, isBoard ? 10 : 5).map((e, i) => `<li><span>${i + 1}</span><b></b><span>${e.time.toFixed(2)}</span></li>`).join('');
-    [...best.querySelectorAll('b')].forEach((b, i) => { b.textContent = board[i].name; }); say('count', played ? `${played} ${played === 1 ? 'player' : 'players'} today` : 'Nobody has played yet today');
+    [...best.querySelectorAll('b')].forEach((b, i) => { b.textContent = board[i].name; }); say('count', played ? `${(played * TOTAL).toLocaleString('en')} lanterns in the sky, lit by ${played} ${played === 1 ? 'player' : 'players'} today` : 'An empty sky. Light the first lanterns.');
+  }
+  /** Overtaking: who is ahead of the player right now, and a sign whenever that changes. */
+  meet(hits, t, now) {
+    duel(hits, this.rivals, t).forEach((d, i) => {
+      if (d === this.away[i]) return; const calm = hits.length < 3 || now - this.met[i] < 0.9; this.away[i] = d; if (calm) return;
+      this.met[i] = now; this.scene.passed(i, this.rivals[i].name, d < 0); if (!isBoard) this.sound.place(d < 0);
+    });
   }
   /** What the second screen needs to know. */
-  tell(kind) { wire?.postMessage(kind === 'queue' ? { kind, phase: this.phase } : { kind, phase: this.phase, t: this.run.clock(seconds()), hits: this.run.hits, cursor: this.cursor, place: this.place, misses: this.run.misses.length }); }
+  tell(kind) { wire?.postMessage(kind === 'queue' ? { kind, phase: this.phase } : { kind, phase: this.phase, t: this.run.clock(seconds()), hits: this.run.hits, cursor: this.cursor, place: this.place, heat: this.flow?.heat || 0 }); }
 
   frame() {
     const now = seconds(); const dt = Math.min(0.05, now - this.last); this.last = now; const { run } = this;
@@ -108,8 +120,8 @@ class Game {
     if (this.phase === 'ready') t = 0;
     if (racing) {
       const place = placeAt(run.hits, this.rivals, t);
-      if (place !== this.place && now - this.placeAt > 0.22) { const up = place < this.place; if (this.place) { $('place').className = up ? 'up' : 'down'; this.sound.place(up); } this.place = place; this.placeAt = now; $('place').firstElementChild.textContent = nth(place); } else if (now - this.placeAt > 0.6) $('place').className = '';
-      say('clock', t.toFixed(2)); this.sound.pulse(true, run.verse);
+      if (place !== this.place && now - this.placeAt > 0.22) { const up = place < this.place; if (this.place) $('place').className = up ? 'up' : 'down'; this.place = place; this.placeAt = now; $('place').firstElementChild.textContent = nth(place); } else if (now - this.placeAt > 0.6) $('place').className = '';
+      say('clock', t.toFixed(2)); this.sound.pulse(true, run.verse, this.flow.heat); this.meet(run.hits, t, now);
       const heard = this.rivals.reduce((n, g) => n + litAt(g, t), 0); if (heard > this.heard) { const g = this.rivals[Math.floor(Math.random() * 9)]; const k = Math.min(TOTAL - 1, Math.max(0, litAt(g, t) - 1)); this.sound.ghost(k, (this.course[k].x - 800) / 900); } this.heard = heard;
       if (now - this.alive > IDLE.race) { this.sound.pulse(false, 0); this.attract(); }
     } else this.sound.pulse(false, 0);
@@ -118,7 +130,7 @@ class Game {
     if (this.phase === 'bye' && now - this.alive > IDLE.bye) this.attract();
     const out = racing && run.start !== null ? Math.max(0, (run.out - t) / PUFF) : 0; const cursor = this.cursor && (racing || this.phase === 'attract' || this.phase === 'ready') ? { ...this.cursor, out } : null;
     const phase = racing ? 'race' : this.phase === 'attract' || this.phase === 'ready' ? 'attract' : 'done';
-    this.scene.draw({ course: this.course, t, phase, hits: racing ? run.hits : [], ghosts: this.rivals, cursor, now }, dt);
+    this.scene.draw({ course: this.course, t, phase, hits: racing ? run.hits : [], ghosts: this.rivals, cursor, now, heat: racing ? this.flow.heat : 0, away: this.away, players: this.queue.played }, dt);
     if (racing && now - this.told > 1 / 40) { this.told = now; this.tell('frame'); }
     requestAnimationFrame(() => this.frame());
   }
@@ -127,18 +139,18 @@ class Game {
 /** The second screen: the same picture, fed by the first one, and the ten best of the day. */
 class Board extends Game {
   constructor() {
-    super(); this.live = null; this.wall();
+    super(); this.live = null; this.away = this.rivals.map(() => 1); this.met = this.rivals.map(() => 0); this.wall();
     if (wire) wire.onmessage = ({ data }) => {
       if (data.kind === 'queue') { this.queue = new Queue(storage, this.day, this.house); this.rivals = this.queue.rivals(); this.wall(); if (data.phase !== 'race') { this.live = null; document.body.dataset.phase = 'attract'; this.t0 = seconds(); } } else { const before = this.live; this.live = { ...data, got: seconds() }; document.body.dataset.phase = 'race'; if (data.hits.length > (before?.hits.length ?? 0)) this.lit(data.hits); }
     };
   }
-  lit(hits) { const i = hits.length - 1; const p = at(this.course[i], hits[i]); this.scene.burst(p.x, p.y, i % PER_VERSE === 8); if (i % PER_VERSE === 8) this.scene.release(this.course, Math.floor(i / PER_VERSE), hits[i]); document.querySelectorAll('#steps s').forEach((s, k) => s.classList.toggle('on', k <= i)); }
+  lit(hits) { const i = hits.length - 1; const p = at(this.course[i], hits[i]); this.scene.burst(p.x, p.y, i % PER_VERSE === 8); this.scene.ring(p.x, p.y, this.course[i].r); if (i % PER_VERSE === 8) this.scene.release(this.course, Math.floor(i / PER_VERSE), hits[i]); document.querySelectorAll('#steps s').forEach((s, k) => s.classList.toggle('on', k <= i)); }
   press() {}
   attract() { this.phase = 'attract'; this.run = new Run(this.course); }
   frame() {
-    if (!this.live) { const now = seconds(); const dt = Math.min(0.05, now - this.last); this.last = now; this.scene.draw({ course: this.course, t: (now - this.t0) % 34, phase: 'attract', hits: [], ghosts: this.rivals, cursor: null, now }, dt); } else {
+    if (!this.live) { const now = seconds(); const dt = Math.min(0.05, now - this.last); this.last = now; this.scene.draw({ course: this.course, t: (now - this.t0) % 34, phase: 'attract', hits: [], ghosts: this.rivals, cursor: null, now, players: this.queue.played }, dt); } else {
       const now = seconds(); const dt = Math.min(0.05, now - this.last); this.last = now; const l = this.live; const t = l.t + Math.min(0.1, now - l.got);
-      $('place').firstElementChild.textContent = nth(l.place || 1); say('clock', t.toFixed(2)); this.scene.draw({ course: this.course, t, phase: 'race', hits: l.hits, ghosts: this.rivals, cursor: l.cursor ? { ...l.cursor, out: 0 } : null, now }, dt); if (now - l.got > 8) this.live = null;
+      $('place').firstElementChild.textContent = nth(l.place || 1); say('clock', t.toFixed(2)); this.scene.draw({ course: this.course, t, phase: 'race', hits: l.hits, ghosts: this.rivals, cursor: l.cursor ? { ...l.cursor, out: 0 } : null, now, heat: l.heat, away: this.away, players: this.queue.played }, dt); this.meet(l.hits, t, now); if (now - l.got > 8) this.live = null;
     }
     requestAnimationFrame(() => this.frame());
   }

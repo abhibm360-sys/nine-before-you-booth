@@ -3,6 +3,7 @@
 import { makeCourse, TOTAL, PER_VERSE, VERSES, at } from './core/course.js';
 import { Run, toGhost, placeAt, litAt, PUFF } from './core/run.js';
 import { Flow, duel } from './core/flow.js';
+import { Hold } from './core/hold.js';
 import { houseGhosts } from './core/house.js';
 import { profile } from './core/profile.js';
 import { Queue, clean } from './core/queue.js';
@@ -24,7 +25,7 @@ const IDLE = { race: 7, card: 25, name: 20, bye: 6 }; // seconds without a sign 
 class Game {
   constructor() {
     this.scene = new Scene($('stage')); this.sound = new Sound();
-    this.tries = 2; this.phase = 'attract'; this.cursor = null; this.touch = 0; this.letters = '';
+    this.tries = 2; this.phase = 'attract'; this.cursor = null; this.touch = 0; this.letters = ''; this.hold = new Hold();
     this.newDay(); this.steps(); this.keys(); this.attract();
     this.last = seconds(); this.t0 = this.last;
     requestAnimationFrame(() => this.frame());
@@ -128,6 +129,11 @@ class Game {
     if (this.phase === 'card' && now - this.alive > IDLE.card) this.save();
     if (this.phase === 'name' && now - this.alive > IDLE.name) this.save();
     if (this.phase === 'bye' && now - this.alive > IDLE.bye) this.attract();
+    const progress = this.hold.tick(now);
+    const gear = $('gear');
+    gear.style.setProperty('--progress', `${progress * 100}%`);
+    gear.textContent = progress > 0 && progress < 1 ? 'Hold for settings' : 'Booth';
+    if (progress === 1) { $('booth').showModal(); this.hold.release(); }
     const out = racing && run.start !== null ? Math.max(0, (run.out - t) / PUFF) : 0; const cursor = this.cursor && (racing || this.phase === 'attract' || this.phase === 'ready') ? { ...this.cursor, out } : null;
     const phase = racing ? 'race' : this.phase === 'attract' || this.phase === 'ready' ? 'attract' : 'done';
     this.scene.draw({ course: this.course, t, phase, hits: racing ? run.hits : [], ghosts: this.rivals, cursor, now, heat: racing ? this.flow.heat : 0, away: this.away, players: this.queue.played }, dt);
@@ -169,7 +175,11 @@ addEventListener('keydown', (e) => {
   if (game.phase === 'name' && !isBoard) { if (/^[a-z0-9]$/i.test(e.key)) game.letter(e.key.toUpperCase()); else if (e.key === 'Backspace') $('back').click(); else if (e.key === 'Enter') game.save(); }
 });
 if (!isBoard) {
-  const box = $('booth'); $('gear').onclick = () => box.showModal(); $('close').onclick = () => box.close();
+  const box = $('booth'); 
+  const gear = $('gear');
+  gear.onpointerdown = (e) => { game.hold.press(seconds()); gear.setPointerCapture(e.pointerId); };
+  gear.onpointerup = gear.onpointerleave = () => { game.hold.release(); gear.textContent = 'Booth'; gear.style.setProperty('--progress', '0%'); };
+  $('close').onclick = () => box.close();
   $('tries').onchange = (e) => { game.tries = +e.target.value; game.left = game.tries; }; $('sound').onchange = (e) => { game.sound.unlock(); game.sound.set(e.target.checked); };
   $('open').onclick = () => { const u = new URL(location.href); u.searchParams.set('board', '1'); window.open(u, 'nine-board', 'popup,width=1280,height=720'); };
   $('full').onclick = () => { box.close(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };

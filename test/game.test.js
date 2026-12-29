@@ -5,6 +5,7 @@ import { Run, toGhost, ghostAt, litAt, placeAt, pack, unpack, PUFF } from '../sr
 import { simulate, houseGhosts, HOUSE } from '../src/core/house.js';
 import { profile } from '../src/core/profile.js';
 import { Flow, duel } from '../src/core/flow.js';
+import { Hold } from '../src/core/hold.js';
 import { Queue, clean, GHOSTS, BOARD } from '../src/core/queue.js';
 
 const day = (i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10);
@@ -101,4 +102,18 @@ test('flow: quick lanterns heat the flame, a slow one and a miss cool it', () =>
 test('duel: a ghost is ahead with more lanterns, or with the same number earlier', () => {
   const g = (hits) => ({ hits, time: hits[hits.length - 1] });
   assert.deepEqual(duel([0, 1], [g([0, 0.5, 0.9]), g([0, 1.2]), g([0, 0.8]), g([0])], 1.3), [1, -1, 1, -1]);
+});
+
+test('hold: settings button requires 1.2s press', () => {
+  const h = new Hold();
+  assert.equal(h.press(0), 0);
+  assert.equal(h.tick(0.6), 0.5);
+  assert.equal(h.tick(1.1), 1.1 / 1.2);
+  assert.equal(h.tick(1.2), 1);
+  assert.equal(h.tick(1.3), 0);
+
+  h.press(0);
+  assert.equal(h.tick(0.6), 0.5);
+  h.release();
+  assert.equal(h.tick(0.7), 0);
 });

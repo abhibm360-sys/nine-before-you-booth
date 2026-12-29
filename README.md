@@ -71,6 +71,7 @@ tools/      build, a real-mouse round, the booth test, the loudness check
 | `node tools/cover.mjs` | draws the cover pictures |
 | `node tools/play.mjs` | plays a full round in a browser with a real mouse |
 | `node tools/lock.mjs` | tries the lock on the booth settings with a real mouse and keyboard |
+| `node tools/morning.mjs` | lets both screens run through midnight, and leaves the settings open |
 | `node tools/sky.mjs` | pictures of the sky after 40 and 250 players |
 | `node tools/soak.mjs 300` | sends 300 players through the booth, some of whom walk off mid-run |
 

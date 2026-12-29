@@ -28,7 +28,7 @@ const seconds = () => performance.now() / 1000;
 const recall = (k) => { try { return storage?.getItem(`nine-before-you/${k}`); } catch { return null; } };
 const remember = (k, v) => { try { storage?.setItem(`nine-before-you/${k}`, v); } catch { /* full: the game goes on */ } };
 
-const IDLE = { race: 7, card: 25, name: 20, bye: 6 }; // seconds without a sign of life before the booth resets itself
+const IDLE = { race: 7, card: 25, name: 20, bye: 6, booth: 60 }; // seconds without a sign of life before the booth resets itself
 
 class Game {
   constructor() {
@@ -157,6 +157,8 @@ class Game {
       const heard = this.rivals.reduce((n, g) => n + litAt(g, t), 0); if (heard > this.heard) { const g = this.rivals[Math.floor(Math.random() * 9)]; const k = Math.min(TOTAL - 1, Math.max(0, litAt(g, t) - 1)); this.sound.ghost(k, (this.course[k].x - 800) / 900); } this.heard = heard;
       if (now - this.alive > IDLE.race) { this.sound.pulse(false, 0); this.attract(); }
     } else this.sound.pulse(false, 0);
+    if (this.phase === 'attract' && !this.dare && today() !== this.day) this.attract(); // the laptop may run through the night: the first player of the morning gets a new course and an empty list
+    if (!this.home && $('booth').open && now - this.served > IDLE.booth) $('booth').close(); // nobody stands behind settings that were left open
     if (this.phase === 'card' && !this.home && now - this.alive > IDLE.card) this.save();
     if (this.phase === 'name' && !this.home && now - this.alive > IDLE.name) this.save();
     if (this.phase === 'bye' && now - this.alive > IDLE.bye) this.attract();
@@ -166,7 +168,7 @@ class Game {
     if (gear.style.getPropertyValue('--progress') !== p) gear.style.setProperty('--progress', p);
     const text = atHome ? 'Options' : progress > 0 && progress < 1 ? 'Hold for settings' : 'Booth';
     if (gear.textContent !== text) gear.textContent = text;
-    if (progress === 1) { $('booth').showModal(); this.hold.release(); }
+    if (progress === 1) { this.served = now; $('booth').showModal(); this.hold.release(); }
     const out = racing && run.start !== null ? Math.max(0, (run.out - t) / PUFF) : 0; const cursor = this.cursor && (racing || this.phase === 'attract' || this.phase === 'ready') ? { ...this.cursor, out } : null;
     const phase = racing ? 'race' : this.phase === 'attract' || this.phase === 'ready' ? 'attract' : 'done';
     this.scene.draw({ course: this.course, t, phase, hits: racing ? run.hits : [], ghosts: this.rivals, cursor, now, heat: racing ? this.flow.heat : 0, away: this.away, players: this.queue.played }, dt);
@@ -180,6 +182,7 @@ class Board extends Game {
   constructor() {
     super(); this.live = null; this.away = this.rivals.map(() => 1); this.met = this.rivals.map(() => 0); this.wall();
     if (wire) wire.onmessage = ({ data }) => {
+      if (today() !== this.day) this.newDay();
       if (data.kind === 'queue') { this.queue = new Queue(storage, this.day, this.house); this.rivals = this.queue.rivals(); this.wall(); if (data.phase !== 'race') { this.live = null; document.body.dataset.phase = 'attract'; this.t0 = seconds(); } } else { const before = this.live; this.live = { ...data, got: seconds() }; document.body.dataset.phase = 'race'; if (data.hits.length > (before?.hits.length ?? 0)) this.lit(data.hits); }
     };
   }
@@ -208,7 +211,7 @@ addEventListener('keydown', (e) => {
   if (game.phase === 'name' && !isBoard) { if (/^[a-z0-9]$/i.test(e.key)) game.letter(e.key.toUpperCase()); else if (e.key === 'Backspace') $('back').click(); else if (e.key === 'Enter') game.save(); }
 });
 if (!isBoard) {
-  const box = $('booth'); 
+  const box = $('booth'); box.addEventListener('pointerdown', () => { game.served = seconds(); }); box.addEventListener('change', () => { game.served = seconds(); });
   const gear = $('gear');
   gear.onpointerdown = (e) => { e.preventDefault(); if (atHome) $('booth').showModal(); else game.hold.press(seconds()); };
   gear.onpointerup = gear.onpointerleave = gear.onpointercancel = () => { game.hold.release(); gear.textContent = atHome ? 'Options' : 'Booth'; gear.style.setProperty('--progress', '0%'); };

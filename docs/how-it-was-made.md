@@ -48,3 +48,17 @@ The game should also work at home, where there is no queue. The idea: a whole ru
 **What we did by hand.** The emptied test came back from the old version, because the second pass had put a different one in its place. And our own limit of 1.5 units had been wrong: a ghost is stored 40 times a second, so it can be off by a little between two samples. Junie said so this time and guessed 3. Measured over 40 days it is 3.6, so the test now says 4.
 
 **What we took from it.** Read the changed tests before the changed code. Green says nothing if the limits have moved.
+
+## Task 3: a review by somebody who did not write it (30 December 2026)
+
+Junie read the booth page and looked only for what goes wrong at a fair: strangers, a laptop that sleeps, a second screen, nobody near who can program. The whole answer is in [review.md](review.md). Five findings:
+
+| Finding | What we did |
+|---|---|
+| The game runs past midnight and stays in yesterday | True. The first player of the morning would have raced on yesterday's course and landed in yesterday's list. Following it further showed a second mistake the review had not seen: the second screen never changed its day at all. Both repaired. |
+| Settings that are left open block the booth for good | True. They close by themselves after a minute now. |
+| Two fingers at once count as two clicks | So they should: the second one is a miss and costs time. |
+| Turning a tablet during a race may move the lanterns away from their hit areas | Not so, both use the same measure. |
+| No sign that storage is forbidden | Left as it is. Players cannot do anything about it, and the day goes on in memory. |
+
+`tools/morning.mjs` moves the clock from two minutes to midnight to nine in the morning, with both screens open. It fails on the version before the repair.

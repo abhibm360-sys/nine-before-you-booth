@@ -17,6 +17,8 @@ const say = (id, text) => { const e = $(id); if (e.textContent !== text) e.textC
 const params = new URLSearchParams(location.search);
 const isBoard = params.has('board');
 const atHome = !isBoard && (document.documentElement.dataset.edition === 'home' || params.has('home'));
+// inside another site's frame the address is that site's, so a dare always leads to the game's own page
+const own = () => (window.top === window ? location.href : document.querySelector('meta[property="og:url"]')?.content || location.href);
 const dared = () => (atHome ? unpack(new URLSearchParams(location.hash.slice(1)).get('dare') || '') : null);
 const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 const today = () => { const d = new Date(); return params.get('day') || `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -100,10 +102,13 @@ class Game {
   keep(run) { this.queue.add(toGhost(run, 'OLD YOU')); }
   /** The best run of this visit as a link. A phone opens its share sheet, a computer copies the link. */
   async send() {
-    const g = toGhost(this.best, this.me || 'YOU'); const url = new URL(location.href); url.search = ''; url.hash = `dare=${pack(g, this.day)}`;
+    const g = toGhost(this.best, this.me || 'YOU'); const url = new URL(own()); url.search = ''; url.hash = `dare=${pack(g, this.day)}`;
     const text = `I lit 27 lanterns in ${g.time.toFixed(2)} seconds. Beat my ghost:`; const done = (what) => { say('finish', what); setTimeout(() => { if (this.phase === 'card') say('finish', 'Dare a friend'); }, 2600); };
     if (matchMedia('(pointer: coarse)').matches && navigator.share) { try { await navigator.share({ title: 'Nine Before You', text, url: url.href }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(`${text} ${url.href}`); done('Link copied. Send it!'); } catch { const box = $('link'); box.value = url.href; box.hidden = false; box.focus(); box.select(); done('Copy the link'); }
+    try { await navigator.clipboard.writeText(`${text} ${url.href}`); done('Link copied. Send it!'); } catch {
+      const box = $('link'); box.value = url.href; box.hidden = false; box.focus(); box.select(); // a frame may not use the clipboard, but the old way often still works
+      let ok = false; try { ok = document.execCommand('copy'); } catch { /* the link stays on the screen */ } done(ok ? 'Link copied. Send it!' : 'Copy the link');
+    }
   }
   again() { if (this.home) this.rivals = this.lineup(); else if (this.left < 1) return; $('card').hidden = true; this.scene.clear(); this.run = new Run(this.course); this.show('attract'); this.phase = 'ready'; this.t0 = seconds(); }
   ask() {

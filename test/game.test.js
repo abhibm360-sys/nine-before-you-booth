@@ -106,14 +106,28 @@ test('duel: a ghost is ahead with more lanterns, or with the same number earlier
 
 test('hold: settings button requires 1.2s press', () => {
   const h = new Hold();
-  assert.equal(h.press(0), 0);
-  assert.equal(h.tick(0.6), 0.5);
-  assert.equal(h.tick(1.1), 1.1 / 1.2);
+  h.press(0);
+  assert.ok(Math.abs(h.tick(0.6) - 0.5) < 1e-9);
+  assert.ok(Math.abs(h.tick(1.1) - 1.1 / 1.2) < 1e-9);
   assert.equal(h.tick(1.2), 1);
   assert.equal(h.tick(1.3), 0);
 
-  h.press(0);
-  assert.equal(h.tick(0.6), 0.5);
+  h.press(2);
+  assert.ok(Math.abs(h.tick(2.6) - 0.5) < 1e-9);
   h.release();
-  assert.equal(h.tick(0.7), 0);
+  assert.equal(h.tick(2.7), 0);
+
+  // leaving and coming back
+  h.press(3);
+  assert.ok(Math.abs(h.tick(3.6) - 0.5) < 1e-9);
+  h.release();
+  h.press(4);
+  assert.ok(Math.abs(h.tick(4.6) - 0.5) < 1e-9);
+
+  // second press() during a hold
+  h.release();
+  h.press(5);
+  assert.ok(Math.abs(h.tick(5.6) - 0.5) < 1e-9);
+  h.press(5.1);
+  assert.ok(Math.abs(h.tick(5.6) - 0.5) < 1e-9); // shouldn't restart, elapsed should be 0.6
 });

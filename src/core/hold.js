@@ -1,11 +1,12 @@
+// Lock the booth to avoid accidental settings access.
 export class Hold {
   constructor(duration = 1.2) {
     this.duration = duration;
     this.start = null;
   }
   press(now) {
+    if (this.start !== null) return;
     this.start = now;
-    return 0;
   }
   tick(now) {
     if (this.start === null) return 0;

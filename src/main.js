@@ -131,8 +131,10 @@ class Game {
     if (this.phase === 'bye' && now - this.alive > IDLE.bye) this.attract();
     const progress = this.hold.tick(now);
     const gear = $('gear');
-    gear.style.setProperty('--progress', `${progress * 100}%`);
-    gear.textContent = progress > 0 && progress < 1 ? 'Hold for settings' : 'Booth';
+    const p = `${progress * 100}%`;
+    if (gear.style.getPropertyValue('--progress') !== p) gear.style.setProperty('--progress', p);
+    const text = progress > 0 && progress < 1 ? 'Hold for settings' : 'Booth';
+    if (gear.textContent !== text) gear.textContent = text;
     if (progress === 1) { $('booth').showModal(); this.hold.release(); }
     const out = racing && run.start !== null ? Math.max(0, (run.out - t) / PUFF) : 0; const cursor = this.cursor && (racing || this.phase === 'attract' || this.phase === 'ready') ? { ...this.cursor, out } : null;
     const phase = racing ? 'race' : this.phase === 'attract' || this.phase === 'ready' ? 'attract' : 'done';
@@ -177,8 +179,10 @@ addEventListener('keydown', (e) => {
 if (!isBoard) {
   const box = $('booth'); 
   const gear = $('gear');
-  gear.onpointerdown = (e) => { game.hold.press(seconds()); gear.setPointerCapture(e.pointerId); };
-  gear.onpointerup = gear.onpointerleave = () => { game.hold.release(); gear.textContent = 'Booth'; gear.style.setProperty('--progress', '0%'); };
+  gear.onpointerdown = (e) => { e.preventDefault(); game.hold.press(seconds()); };
+  gear.onpointerup = gear.onpointerleave = gear.onpointercancel = () => { game.hold.release(); gear.textContent = 'Booth'; gear.style.setProperty('--progress', '0%'); };
+  gear.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); game.hold.press(seconds()); } };
+  gear.onkeyup = gear.onblur = () => { game.hold.release(); gear.textContent = 'Booth'; gear.style.setProperty('--progress', '0%'); };
   $('close').onclick = () => box.close();
   $('tries').onchange = (e) => { game.tries = +e.target.value; game.left = game.tries; }; $('sound').onchange = (e) => { game.sound.unlock(); game.sound.set(e.target.checked); };
   $('open').onclick = () => { const u = new URL(location.href); u.searchParams.set('board', '1'); window.open(u, 'nine-board', 'popup,width=1280,height=720'); };

@@ -2,6 +2,8 @@
 
 An honest log, kept while it happened. Junie is the JetBrains coding agent. It runs as a GitHub Action in this repository (`.github/workflows/junie.yml`), reads the project's rules from `.junie/guidelines.md`, and leaves its work on a branch. Nothing reaches `main` without the tests, a review and a try with a real mouse.
 
+The rest of the game was written with Claude, which also wrote the tasks for Junie and reviewed the answers. Where this log says "we" or "by hand", it means the two of us at that desk: Abhishek and Claude, without Junie.
+
 ## Getting Junie to run (29 December 2026)
 
 Five attempts before the first result:

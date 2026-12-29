@@ -2,6 +2,8 @@
 
 Nine Before You is a game for a queue: 27 lanterns, and the ghosts of the last nine players racing you. It has to survive a day at a fair, with nobody near who can program. This is the story of how Junie, the JetBrains coding agent, worked on it. The full log, task by task, is in [docs/how-it-was-made.md](docs/how-it-was-made.md).
 
+Two agents worked here. Claude and I made the game: the idea, the page, the pictures, the sound. Junie got the closed problems in the middle of it, and the last look at the finished page. "We" below is Claude and me.
+
 ## The set-up
 
 Junie runs as a GitHub Action in this repository ([.github/workflows/junie.yml](.github/workflows/junie.yml)). A task is a text; the answer is a branch. [.junie/guidelines.md](.junie/guidelines.md) says what the code must be like. Three rules carried most of the weight:

@@ -36,7 +36,7 @@
 | `npm run build`
 | `npm run build`1. `npm install`, then `npm run build`.
 | `npm run build`2. Open `dist/one/index.html` in Chrome or Edge.
-| `npm run build`3. Click **Booth** in the corner. There you set the runs for each player, the sound and full screen, and open the board on a second screen.
+| `npm run build`3. Hold **Booth** in the corner for a second (a click does nothing, so that players stay out). There you set the runs for each player, the sound and full screen, and open the board on a second screen.
 | `npm run build`4. Drag the board window to the second monitor. It shows the race as it happens and the ten best of the day.
 | `npm run build`
 | `npm run build`Between players nothing has to be done. If somebody walks away, the game resets itself: after 7 seconds in the middle of a run, and after 6 to 25 seconds on the cards.
@@ -64,13 +64,18 @@
 | `npm run build`| `npm test` | checks, among other things, a course for every day of a year, exact ghost replays and full or broken storage |
 | `npm run build`| `npm run build` | writes `dist/web` and the single file `dist/one/index.html` |
 | `npm run build`| `node tools/play.mjs` | plays a full round in a browser with a real mouse |
-| `npm run build`| `node tools/sky.mjs` | pictures of the sky after 40 and 250 players |
+| `npm run build`| `node tools/lock.mjs` | tries the lock on the booth settings with a real mouse and keyboard |
+| `node tools/sky.mjs` | pictures of the sky after 40 and 250 players |
 | `npm run build`| `node tools/soak.mjs 300` | sends 300 players through the booth, some of whom walk off mid-run |
 | `npm run build`
 | `npm run build`The last booth test: 300 players, about three hours of booth time, 18 of them gone in the middle of a run, no errors, memory level at 2.7 MB.
 | `npm run build`
 | `npm run build`For testing, `?day=2027-01-12` opens the course of another day and `?board=1` opens the second screen.
 | `npm run build`
-| `npm run build`## Licence
+| `npm run build`## How it was made
+
+The log of the work with Junie, the JetBrains coding agent, is in [docs/how-it-was-made.md](docs/how-it-was-made.md), mistakes included.
+
+## Licence
 | `npm run build`
 | `npm run build`MIT, see [LICENSE](LICENSE). The typeface is Baloo 2, under the SIL Open Font License.

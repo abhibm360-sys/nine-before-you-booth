@@ -41,13 +41,13 @@ You need one laptop with a mouse. A second monitor is optional, and so is the ne
 
 Between players nothing has to be done. If somebody walks away, the game resets itself: after 7 seconds in the middle of a run, and after 6 to 25 seconds on the cards.
 
-At the end of the day, **Save today's scores as a file** writes a CSV. **Clear ghosts and scores** starts fresh. Three initials are all the game ever asks for, and they stay in that browser.
+The settings also tell how the day went: how many visitors played and when, the busiest hour, the fastest and the middle time, the average skills, how many walked away. **Save every visit as a file** writes one line per visit as a CSV, without names; **Save the ten fastest as a file** writes the list with the three letters. **Clear ghosts and scores** starts fresh. Three initials are all the game ever asks for, and they stay in that browser.
 
 On a quiet morning nine house ghosts fill the queue, from about 10 to 27 seconds. Real players replace them one by one.
 
 ## At home
 
-The same game has a second edition for the web, `dist/home/index.html`. There is no queue at home, so the queue is you: every run you finish becomes one of the next nine. **Dare a friend** copies a link that carries your whole run in 63 characters. Whoever opens it races your ghost on the course of that day. No server and no account are involved. **Options**, **Party** turns it back into the booth game for passing the mouse around.
+The same game has a second edition for the web, `dist/home/index.html`. There is no queue at home, so the queue is you: every run you finish becomes one of the next nine. **Dare a friend** copies a link that carries your whole run in 63 characters. Whoever opens it races your ghost on the course of that day. No server and no account are involved. On an upright phone the course lies on its side: across becomes down, the distances stay the same, so a ghost from a laptop can race a phone. **Options**, **Party** turns it back into the booth game for passing the mouse around.
 
 ## Code
 

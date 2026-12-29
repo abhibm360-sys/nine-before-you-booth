@@ -25,12 +25,14 @@
 <aside id="wall" hidden><p id="brand">Nine Before You</p><h2 id="fastest">Today's fastest</h2><ol id="best"></ol><p id="count"></p></aside>
 <button id="gear" type="button" aria-label="Booth settings">Booth</button>
 <dialog id="booth"><h2 id="settings">Booth settings</h2>
+ <div id="report" class="crowd"></div>
   <label><input id="party" type="checkbox"> Party: pass the mouse around</label>
   <label class="crowd">Runs for each player <select id="tries"><option>1</option><option selected>2</option><option>3</option></select></label>
   <label><input id="sound" type="checkbox" checked> Sound</label>
   <button id="open" class="crowd" type="button">Open the board on a second screen</button>
   <button id="full" type="button">Full screen</button>
-  <button id="csv" class="crowd" type="button">Save today's scores as a file</button>
+  <button id="csv" class="crowd" type="button">Save the ten fastest as a file</button>
+  <button id="visits" class="crowd" type="button">Save every visit as a file</button>
   <button id="wipe" type="button">Clear ghosts and scores</button>
   <button id="close" type="button">Back to the game</button>
 </dialog>

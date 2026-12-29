@@ -8,6 +8,7 @@ import { Hold } from './core/hold.js';
 import { houseGhosts } from './core/house.js';
 import { profile } from './core/profile.js';
 import { Queue, clean } from './core/queue.js';
+import { Diary, row, evening, lines, table } from './core/evening.js';
 import { pack, unpack, ghostOf } from './core/dare.js';
 import { Scene } from './view/scene.js';
 import { Sound } from './view/audio.js';
@@ -41,7 +42,7 @@ class Game {
   newDay() {
     const dare = dared(); this.day = dare?.day || today(); this.course = makeCourse(this.day); this.house = houseGhosts(this.course, this.day);
     this.dare = dare && ghostOf(this.course, dare); // a dare from another day plays that day's sky and leaves today's scores alone
-    this.queue = new Queue(this.day === today() ? storage : null, this.day, this.house); this.rivals = this.lineup();
+    this.queue = new Queue(this.day === today() ? storage : null, this.day, this.house); this.diary = new Diary(this.day === today() ? storage : null, this.day); this.rivals = this.lineup();
     if (this.dare) { say('line', `${this.dare.name} lit all 27 lanterns in ${this.dare.time.toFixed(2)} seconds. Beat that ghost.`); document.body.classList.add('dared'); }
   }
   /** The nine of the next race. The ghost from a link always takes one of the places. */
@@ -119,7 +120,7 @@ class Game {
   save() {
     if (this.phase !== 'name' && this.phase !== 'card') return;
     if (this.home) { this.me = clean(this.letters); remember('me', this.me); $('name').hidden = true; $('card').hidden = false; this.show('card'); this.send(); return; }
-    const place = this.queue.add(toGhost(this.best, clean(this.letters))); $('name').hidden = $('card').hidden = $('photo').hidden = true;
+    this.diary.add(row(new Date(), { time: this.best.time, verses: profile(this.course, this.best).verses })); const place = this.queue.add(toGhost(this.best, clean(this.letters))); $('name').hidden = $('card').hidden = $('photo').hidden = true;
     this.show('bye'); this.scene.send(clean(this.letters)); this.sound.send(); this.toast(place === 1 ? 'Fastest today! Now haunt the next nine.' : place ? `${nth(place)} fastest today. Now haunt the next nine.` : 'You are a ghost now. Haunt the next nine.', true); this.rivals = this.lineup(); this.wall(); this.tell('queue');
   }
 
@@ -143,6 +144,8 @@ class Game {
       this.met[i] = now; this.scene.passed(i, this.rivals[i].name, d < 0); if (!isBoard) this.sound.place(d < 0);
     });
   }
+  /** How the day went, for the people behind the table. */
+  report() { $('report').replaceChildren(...lines(evening(this.diary.rows)).map((text) => { const p = document.createElement('p'); p.textContent = text; return p; })); }
   /** What the second screen needs to know. */
   tell(kind) { wire?.postMessage(kind === 'queue' ? { kind, phase: this.phase } : { kind, phase: this.phase, t: this.run.clock(seconds()), hits: this.run.hits, cursor: this.cursor, place: this.place, heat: this.flow?.heat || 0 }); }
 
@@ -155,7 +158,7 @@ class Game {
       if (place !== this.place && now - this.placeAt > 0.22) { const up = place < this.place; if (this.place) $('place').className = up ? 'up' : 'down'; this.place = place; this.placeAt = now; $('place').firstElementChild.textContent = nth(place); } else if (now - this.placeAt > 0.6) $('place').className = '';
       say('clock', t.toFixed(2)); this.sound.pulse(true, run.verse, this.flow.heat); this.meet(run.hits, t, now);
       const heard = this.rivals.reduce((n, g) => n + litAt(g, t), 0); if (heard > this.heard) { const g = this.rivals[Math.floor(Math.random() * 9)]; const k = Math.min(TOTAL - 1, Math.max(0, litAt(g, t) - 1)); this.sound.ghost(k, (this.course[k].x - 800) / 900); } this.heard = heard;
-      if (now - this.alive > IDLE.race) { this.sound.pulse(false, 0); this.attract(); }
+      if (now - this.alive > IDLE.race) { this.sound.pulse(false, 0); if (!this.home) this.diary.add(row(new Date(), null)); this.attract(); }
     } else this.sound.pulse(false, 0);
     if (this.phase === 'attract' && !this.dare && today() !== this.day) this.attract(); // the laptop may run through the night: the first player of the morning gets a new course and an empty list
     if (!this.home && $('booth').open && now - this.served > IDLE.booth) $('booth').close(); // nobody stands behind settings that were left open
@@ -168,7 +171,7 @@ class Game {
     if (gear.style.getPropertyValue('--progress') !== p) gear.style.setProperty('--progress', p);
     const text = atHome ? 'Options' : progress > 0 && progress < 1 ? 'Hold for settings' : 'Booth';
     if (gear.textContent !== text) gear.textContent = text;
-    if (progress === 1) { this.served = now; $('booth').showModal(); this.hold.release(); }
+    if (progress === 1) { this.served = now; this.report(); $('booth').showModal(); this.hold.release(); }
     const out = racing && run.start !== null ? Math.max(0, (run.out - t) / PUFF) : 0; const cursor = this.cursor && (racing || this.phase === 'attract' || this.phase === 'ready') ? { ...this.cursor, out } : null;
     const phase = racing ? 'race' : this.phase === 'attract' || this.phase === 'ready' ? 'attract' : 'done';
     this.scene.draw({ course: this.course, t, phase, hits: racing ? run.hits : [], ghosts: this.rivals, cursor, now, heat: racing ? this.flow.heat : 0, away: this.away, players: this.queue.played }, dt);
@@ -225,8 +228,9 @@ if (!isBoard) {
   $('tries').onchange = (e) => { game.tries = +e.target.value; game.left = game.tries; }; $('sound').onchange = (e) => { game.sound.unlock(); game.sound.set(e.target.checked); };
   $('open').onclick = () => { const u = new URL(location.href); u.searchParams.set('board', '1'); window.open(u, 'nine-board', 'popup,width=1280,height=720'); };
   $('full').onclick = () => { box.close(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };
-  $('csv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([game.queue.csv()], { type: 'text/csv' })); a.download = `nine-before-you-${game.day}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
-  let sure = 0; $('wipe').onclick = (e) => { if (Date.now() - sure > 4000) { sure = Date.now(); e.target.textContent = 'Press again to clear everything'; setTimeout(() => { e.target.textContent = 'Clear ghosts and scores'; }, 4000); return; } sure = 0; game.queue.clear(); game.attract(); box.close(); };
+  const file = (text, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = `nine-before-you-${name}-${game.day}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  $('csv').onclick = () => file(game.queue.csv(), 'fastest'); $('visits').onclick = () => file(table(game.diary.rows), 'visits');
+  let sure = 0; $('wipe').onclick = (e) => { if (Date.now() - sure > 4000) { sure = Date.now(); e.target.textContent = 'Press again to clear everything'; setTimeout(() => { e.target.textContent = 'Clear ghosts and scores'; }, 4000); return; } sure = 0; game.queue.clear(); game.diary.clear(); game.attract(); box.close(); };
 }
 if (matchMedia('(pointer: coarse)').matches) $('start').firstElementChild.textContent = 'Tap the first lantern';
 if (params.has('dev')) window.game = game;

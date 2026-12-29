@@ -62,3 +62,20 @@ Junie read the booth page and looked only for what goes wrong at a fair: strange
 | No sign that storage is forbidden | Left as it is. Players cannot do anything about it, and the day goes on in memory. |
 
 `tools/morning.mjs` moves the clock from two minutes to midnight to nine in the morning, with both screens open. It fails on the version before the repair.
+
+## Task 4: how did the day go? (30 December 2026)
+
+The people who run a booth want to know afterwards what it was worth: how many played, when the queue was longest, how many walked away. A closed problem again, with exact sentences and an exact file format in the task.
+
+**First pass.** The numbers were right, also the hard one (the busiest sixty minutes, wherever they begin). The review found:
+
+| Found in review | |
+|---|---|
+| A visitor who walked away got six columns in the file, everybody else five | The task gave the exact line. The test had the wrong line too, copied from the code |
+| No test for the edge of the sixty minutes, for most of the sentences, for a row from a real run | The task asked for all of them |
+| One test with everything in it | When it fails, it does not say what is broken |
+| "1 visitors" in the busiest hour of a quiet day | Our mistake: the task had not thought of it |
+
+**What we did by hand.** Eleven separate tests, the file repaired, the busiest hour only from ten visitors on, and the diary that keeps the rows.
+
+**What we took from it.** A wrong expectation in a test, copied from the code, is the quietest mistake of all: everything agrees with everything. An exact example in the task is worth more than a description, because the reviewer can compare it letter by letter.

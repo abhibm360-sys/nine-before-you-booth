@@ -1,0 +1,41 @@
+# Junie, the JetBrains coding agent, takes one task at a time and leaves its work on a branch.
+# Nothing reaches main without the tests and a review.
+name: Junie
+run-name: "Junie: ${{ inputs.title }}"
+on:
+  workflow_dispatch:
+    inputs:
+      title: { description: Short name of the task, required: true }
+      task: { description: The task in full, required: true }
+      branch: { description: Branch for the result, required: true }
+      model: { description: Model (empty for the account's default), required: false, default: "" }
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+concurrency: junie
+jobs:
+  junie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Junie works on the task
+        id: junie
+        uses: JetBrains/junie-github-action@v1
+        with:
+          google_api_key: ${{ secrets.GOOGLE_API_KEY }}
+          model: ${{ inputs.model }}
+          prompt: ${{ inputs.task }}
+          output_branch: ${{ inputs.branch }}
+          skip_pr: true
+          junie_version: latest
+      - name: What Junie says about it
+        if: always()
+        env:
+          SUMMARY: ${{ steps.junie.outputs.junie_summary }}
+          TITLE: ${{ steps.junie.outputs.junie_title }}
+        run: printf '## %s\n\n%s\n' "$TITLE" "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
